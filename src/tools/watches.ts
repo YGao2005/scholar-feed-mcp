@@ -16,8 +16,10 @@
  * The backend supports only the topic, collection, anchor and filter seed kinds
  * (api/routers/watches.py _SUPPORTED_SEED_KINDS) and answered the other three with a
  * 400 "unsupported_seed ... coming soon" on EVERY call, so offering them was a trap.
- * Their coverage lives in the structured form: criteria.authors, criteria.categories,
- * and criteria.collections with relation "cites".
+ * Author and category watches live in the structured form (criteria.authors,
+ * criteria.categories). There is NO supported watch on "papers citing this one arXiv id":
+ * criteria.collections with relation "cites" matches papers that cite a member of one of
+ * YOUR collections, which is a different question.
  *
  * Idempotency:
  *   create_watch — get-or-create by name (backend returns the existing watch on a
@@ -298,7 +300,7 @@ export function register(server: McpServer): void {
         if (seed === null) {
           return errorResult(
             new Error(
-              "Provide exactly one seed selector (q, collection_name, collection_id, anchor_paper_id), or a structured `criteria` filter (use criteria.authors / criteria.categories for author and category watches).",
+              "Provide exactly one seed selector (q, collection_name, collection_id, anchor_paper_id), or a structured `criteria` filter (criteria.authors / criteria.categories cover author and category watches).",
             ),
           );
         }

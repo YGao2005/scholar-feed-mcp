@@ -24,8 +24,9 @@
   `contribution_type`, `task_category`.** The backend has ignored them since 2026-05-31, so
   a call that passed one got unfiltered results and no warning.
 - **`create_watch`: `author_id`, `category`, `scope_to_citations_of`.** The backend answers
-  every one with a 400 ("not available yet"). Use `criteria.authors`, `criteria.categories`
-  or `criteria.collections` with `relation: "cites"`.
+  every one with a 400 ("not available yet"). Author and category watches are available as
+  `criteria.authors` / `criteria.categories`; there is no supported "papers citing this one
+  paper" watch yet.
 
 ### Changed
 

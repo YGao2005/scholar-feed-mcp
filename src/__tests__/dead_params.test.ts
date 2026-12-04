@@ -11,7 +11,9 @@
  *    passed `dataset: "MMLU"` got UNFILTERED results with a 200 and no warning — the
  *    agent believed it had narrowed the search.
  *  - create_watch: author_id / category / scope_to_citations_of selectors got a 400
- *    "unsupported_seed ... coming soon" on every call.
+ *    "unsupported_seed ... coming soon" on every call. (author/category live on as
+ *    criteria.authors / criteria.categories; a watch on the papers citing ONE arXiv id
+ *    has no supported form.)
  *
  * If the backend revives any of these, re-add the parameter AND delete it here.
  */

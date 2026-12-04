@@ -726,6 +726,52 @@ describe("client 429 copy", () => {
     });
   });
 
+  it("does not call an in-flight-cap 429 a per-minute limit (keyed caller)", async () => {
+    // api/errors.py: any 429 that is not quota_exceeded / anon_daily_limit becomes
+    // `too_many_requests` — e.g. rate_limit.py's per-account in-flight cap. A window
+    // sentence ("wait for the window to reset") would be false for it.
+    await withStub(
+      {
+        respond: () => ({
+          status: 429,
+          json: {
+            status: 429,
+            code: "too_many_requests",
+            detail:
+              "Too many concurrent requests for this account. Please retry shortly.",
+          },
+          headers: { "retry-after": "1" },
+        }),
+      },
+      { SF_API_KEY: "sf_ok" },
+      async () => {
+        await assert.rejects(client.get("/x"), (err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          assert.match(msg, /Too many concurrent requests for this account/);
+          assert.match(msg, /already sent/);
+          assert.doesNotMatch(msg, /per-minute|window|Add an API key/i);
+          assert.match(msg, /Retry after about 1s/);
+          return true;
+        });
+      },
+    );
+  });
+
+  it("gives a keyed 429 with no readable envelope neutral copy (e.g. an edge page)", async () => {
+    await withStub(
+      { status: 429, body: "<html>Too Many Requests</html>" },
+      { SF_API_KEY: "sf_ok" },
+      async () => {
+        await assert.rejects(client.get("/x"), (err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          assert.match(msg, /HTTP 429/);
+          assert.doesNotMatch(msg, /per-minute|Add an API key|html/i);
+          return true;
+        });
+      },
+    );
+  });
+
   it("still tells an anonymous caller to add a key, with the retry hint", async () => {
     await withStub(limited("7"), {}, async () => {
       await assert.rejects(client.get("/x"), (err: unknown) => {

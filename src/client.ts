@@ -453,6 +453,8 @@ function fieldError(entry: unknown): string | null {
 }
 
 interface ProblemParts {
+  /** The envelope's stable machine code (`rate_limited`, `not_found`, ...), if any. */
+  code: string | null;
   /** The explanation to show after "(HTTP n)", already one-line and capped. */
   text: string | null;
   /** Only for server errors: the id support can look up. */
@@ -474,7 +476,7 @@ interface ProblemParts {
  *  - Non-JSON bodies (a Cloudflare/Heroku HTML page) yield nothing.
  */
 function problemParts(status: number, body: string): ProblemParts {
-  const none: ProblemParts = { text: null, requestId: null };
+  const none: ProblemParts = { code: null, text: null, requestId: null };
   if (!body) return none;
   let rec: Record<string, unknown>;
   try {
@@ -517,6 +519,7 @@ function problemParts(status: number, body: string): ProblemParts {
       ? rec.request_id
       : null;
   return {
+    code: typeof rec.code === "string" ? rec.code : null,
     text: pieces.length > 0 ? pieces.join("; ") : null,
     requestId: status >= 500 ? rid : null,
   };
@@ -756,17 +759,28 @@ class ScholarFeedClient {
               waitCopy,
           );
         }
-        // A key WAS sent, so "add an API key" is both wrong and unactionable. What is
-        // left is the per-minute window on this endpoint (a monthly or burst WALL
-        // arrives as a coded envelope and is handled above). Name the limit when the
-        // backend did ("Rate limit exceeded: 30 per 1 minute").
-        const limit = problemParts(429, body)
-          .text?.replace(/^rate limit exceeded:?\s*/i, "")
-          .trim();
+        // A key WAS sent, so "add an API key" is both wrong and unactionable. Which
+        // 429 is it? The backend (api/errors.py) emits three that reach this branch:
+        // `rate_limited` (slowapi's per-minute window), `too_many_requests` (the
+        // per-account in-flight cap, "Too many concurrent requests") and, for anonymous
+        // callers only, `anon_daily_limit`. A monthly or burst WALL arrives as the
+        // allowlisted `quota_exceeded` envelope and never gets here. So claim "per-minute"
+        // ONLY for `rate_limited`; anything else gets neutral copy plus the backend's text.
+        const problem = problemParts(429, body);
+        if (problem.code === "rate_limited") {
+          const limit = problem.text
+            ?.replace(/^rate limit exceeded:?\s*/i, "")
+            .trim();
+          throw new Error(
+            `Rate limit exceeded${limit ? ` (${limit})` : ""}. Your API key was already sent, ` +
+              "so a different key will not help: this is a per-minute limit on this " +
+              `endpoint. Wait for the window to reset and retry.${waitCopy}`,
+          );
+        }
         throw new Error(
-          `Rate limit exceeded${limit ? ` (${limit})` : ""}. Your API key was already sent, ` +
-            "so a different key will not help: this is a per-minute limit on this " +
-            `endpoint. Wait for the window to reset and retry, and avoid parallel calls.${waitCopy}`,
+          `Too many requests (HTTP 429)${problem.text ? `: ${problem.text}` : ""}. ` +
+            "Your API key was already sent, so adding one will not help. Retry shortly " +
+            `and avoid issuing calls in parallel.${waitCopy}`,
         );
       }
       default: {
