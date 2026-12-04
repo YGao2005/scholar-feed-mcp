@@ -428,7 +428,22 @@ const CASES: Array<{
     label: "save_paper",
     name: "save_paper",
     args: { arxiv_id: "A" },
-    opts: { json: { success: true, action: "added", paper_id: "A" } },
+    // save_paper reads the library before it toggles, so one canned body cannot serve
+    // both calls: answer the read with an empty library and the write with `added`.
+    opts: {
+      respond: (req) =>
+        req.init?.method === "POST"
+          ? { json: { success: true, action: "added", paper_id: "A" } }
+          : {
+              json: {
+                papers: [],
+                total: 0,
+                page: 1,
+                limit: 100,
+                has_more: false,
+              },
+            },
+    },
   },
   {
     label: "unsave_paper",

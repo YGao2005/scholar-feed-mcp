@@ -84,27 +84,49 @@ function bodyOf(req: CapturedRequest): Record<string, unknown> {
 // ---------------------------------------------------------------------------
 
 describe("save_paper handler", () => {
-  it("POSTs the save toggle and reports Saved when action=added", async () => {
-    const { calls, url, result } = await invoke(
+  /** A fake account whose library holds exactly `saved` (stored, versioned ids). */
+  const account = (saved: string[]) => (req: CapturedRequest) => {
+    if (req.init?.method === "POST") {
+      return {
+        json: { success: true, action: "added", paper_id: "uuid-1" },
+      };
+    }
+    return {
+      json: {
+        papers: saved.map((arxiv_id) => ({ arxiv_id })),
+        total: saved.length,
+        page: 1,
+        limit: 100,
+        has_more: false,
+      },
+    };
+  };
+
+  it("reads the library, then POSTs the save toggle and reports Saved", async () => {
+    const { calls, result } = await invoke(
       "save_paper",
       { arxiv_id: "2407.15831" },
-      { json: { success: true, action: "added", paper_id: "2407.15831" } },
+      { respond: account([]) },
     );
-    assert.strictEqual(calls.length, 1);
-    assert.strictEqual(methodOf(calls[0]), "POST");
-    assert.ok(url?.pathname.endsWith("/interactions/save"));
-    assert.deepStrictEqual(bodyOf(calls[0]), { paper_id: "2407.15831" });
+    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(methodOf(calls[0]), "GET");
+    assert.ok(new URL(calls[0].url).pathname.endsWith("/library"));
+    assert.strictEqual(methodOf(calls[1]), "POST");
+    assert.ok(new URL(calls[1].url).pathname.endsWith("/interactions/save"));
+    assert.deepStrictEqual(bodyOf(calls[1]), { paper_id: "2407.15831" });
     assert.match(result.content[0].text, /Saved to your library/);
   });
 
-  it("self-corrects when already saved (toggle returned removed → re-saves)", async () => {
+  it("does NOT toggle a paper that is already saved (the toggle would strip its collections)", async () => {
     const { calls, result } = await invoke(
       "save_paper",
-      { arxiv_id: "A" },
-      { json: { success: true, action: "removed", paper_id: "A" } },
+      { arxiv_id: "2407.15831" },
+      { respond: account(["2407.15831v2"]) },
     );
-    assert.strictEqual(calls.length, 2); // restore call
+    assert.strictEqual(calls.length, 1, "only the library read, no write");
+    assert.strictEqual(methodOf(calls[0]), "GET");
     assert.match(result.content[0].text, /Already in your library/);
+    assert.strictEqual(result.structuredContent?.action, "no_change");
   });
 });
 
