@@ -1,5 +1,41 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- **`save_paper` no longer strips a paper out of its collections.** The backend's
+  `/interactions/save` is a toggle, and un-saving also deletes the paper from every
+  collection. The old tool toggled first and "corrected" afterwards, so calling it on an
+  already-saved paper re-saved it with its collection filing gone. It now reads your
+  library first, never toggles a paper that is already saved, and refuses (pointing at
+  `add_to_collection`) when it cannot confirm the state.
+- **Errors now say what went wrong.** A 400, 404 or 422 used to reach the agent as
+  `API request failed (HTTP 404)`; the backend's explanation ("Paper not found: ...",
+  "Invalid cursor format", `limit: Input should be greater than or equal to 1`) is now
+  included, collapsed to one line and length-capped. A 5xx shows its detail only when the
+  backend marks it a generic internal error and the text is a plain sentence, plus the
+  `request_id`; HTML error pages and coded errors stay opaque. The per-minute 429 no longer
+  tells a caller who already sent a key to "add an API key", and reports `Retry-After`.
+
+### Removed
+
+- **`search_papers`: `method_category`, `method_name`, `task`, `dataset`,
+  `contribution_type`, `task_category`.** The backend has ignored them since 2026-05-31, so
+  a call that passed one got unfiltered results and no warning.
+- **`create_watch`: `author_id`, `category`, `scope_to_citations_of`.** The backend answers
+  every one with a 400 ("not available yet"). Use `criteria.authors`, `criteria.categories`
+  or `criteria.collections` with `relation: "cites"`.
+
+### Changed
+
+- Tool text corrected to match the backend: `embed_text` needs an account of any tier (not
+  Pro); `ask_library` is 20 questions/month on a free account; `get_citations` sorts by
+  citation count; `get_field_orientation` makes one embedding call; `fetch_fulltext` reads
+  the whole paper by default; `verbose=true` is a 21-field shape that does not include the
+  abstract (name it in `fields`); `find_gaps` is 15/min.
+- `manifest.json` lists all 27 tools (it listed 11) and the plugin marketplace says 27.
+
 ## [3.14.0] - 2026-08-25
 
 ### Added

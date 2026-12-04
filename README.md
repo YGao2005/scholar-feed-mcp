@@ -171,7 +171,7 @@ Scholar Feed is a standard stdio MCP server, so any other MCP-compatible client 
 
 | Tool | Description | Key Parameters |
 |------|-------------|----------------|
-| `search_papers` | Semantic + keyword search with filters. Also does similar-paper discovery, citation-scoped search, and trending. | `q`, `category`, `novelty_min`, `days`, `sort`, `anchor_paper_id`, `scope_to_citations_of`, `mode`, `method_category`, `task`, `dataset`, `contribution_type`, `task_category`, `cursor`, `limit` |
+| `search_papers` | Semantic + keyword search with filters. Also does similar-paper discovery, citation-scoped search, and trending. | `q`, `category`, `novelty_min`, `days`, `sort`, `anchor_paper_id`, `scope_to_citations_of`, `mode`, `cursor`, `limit` |
 | `get_paper` | Get full paper details by arXiv ID. Also handles batch lookup and BibTeX export. | `arxiv_ids`, `format`, `fields`, `verbose` |
 | `get_citations` | Citation graph (outgoing refs or incoming citations) | `arxiv_id`, `direction`, `limit`, `fields` |
 | `fetch_fulltext` | Read a paper's text by section (abstract, introduction, related_work, method, results, conclusion, or `all`). Pass `arxiv_ids` to read up to 8 papers in one call; a paper that cannot be extracted comes back as a failed entry, not a failed call. | `arxiv_id`, `arxiv_ids`, `sections` |
@@ -187,13 +187,13 @@ Scholar Feed is a standard stdio MCP server, so any other MCP-compatible client 
 
 | Tool | Description | Key Parameters |
 |------|-------------|----------------|
-| `embed_text` | Get a 768-dim Gemini embedding for text (for HyDE and custom similarity). **Pro-only**, so anonymous/free callers get a 403 `pro_required`. | `text`, `task_type` |
+| `embed_text` | Get a 768-dim Gemini embedding for text (for HyDE and custom similarity). Needs an account of any tier (a free key works); anonymous callers get a 403 `account_required`. | `text`, `task_type` |
 
 ### Research
 
 | Tool | Description | Key Parameters |
 |------|-------------|----------------|
-| `get_field_orientation` | Cheap retrieval orientation for a research area: top papers, subfields, open problems. No Pro quota. | `topic`, `limit` |
+| `get_field_orientation` | Cheap retrieval orientation for a research area: candidate foundational papers ranked by citations and similarity to your topic (one embedding call, no LLM synthesis). No Pro quota. | `topic`, `limit` |
 | `get_foundational_lineage` | Foundational work for a *paper's niche* via the citation graph (consensus-then-lift): niche_roots → field_level → discipline, with `cited_by_in_niche` evidence. Surfaces canonical anchors semantic search misses. No Pro quota. | `anchor_paper_id`, `scope`, `generality_ceiling`, `limit` |
 | `check_drift` | "Is the method I use superseded — and by what?" Critique receipts + benchmark-dominance edges over ~10 LLM builder-problem families. No Pro quota. | `family`, `method`, `limit` |
 
@@ -212,7 +212,7 @@ These MUTATE or read the authenticated user's account. The core read/search tool
 | `create_collection` | Create a named collection (get-or-create; no error on duplicate). | `name` |
 | `add_to_collection` | Add a paper to a collection by name or id (also auto-saves). | `arxiv_id`, `collection_name`, `collection_id` |
 | `remove_from_collection` | Remove a paper from a collection (stays saved). | `arxiv_id`, `collection_name`, `collection_id` |
-| `create_watch` | Standing daily-evaluated saved search; get-or-create by name. Define it with a structured `criteria` filter (recommended) or a single seed selector. | `name`, `novelty_min`, `criteria`, `recency_days`, `q`, `collection_name`, `collection_id`, `anchor_paper_id`, `scope_to_citations_of`, `author_id`, `category` |
+| `create_watch` | Standing daily-evaluated saved search; get-or-create by name. Define it with a structured `criteria` filter (recommended) or a single seed selector. | `name`, `novelty_min`, `criteria`, `recency_days`, `q`, `collection_name`, `collection_id`, `anchor_paper_id` |
 | `list_watches` | List watches with summary, `last_evaluated_at`, and `pending_hits`. | (none) |
 | `check_watches` | Pull new matches since the last digest (read-only, idempotent). | `watch_name`, `watch_id`, `limit` |
 | `update_watch` | Edit a watch in place: rename, change `novelty_min`, or retarget its structured `criteria` (clears pending hits). Address by name or id. | `name`, `watch_id`, `new_name`, `novelty_min`, `criteria`, `recency_days` |
@@ -248,7 +248,7 @@ Use `novelty_min: 0.5` in `search_papers` to filter for genuinely novel work.
 | `embed_text` | 30/min |
 | `get_field_orientation` | 20/min |
 | `get_foundational_lineage` | 20/min |
-| `find_gaps` | 20/min |
+| `find_gaps` | 15/min |
 | `ask_library` | 10/min |
 
 Responses include `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset` headers.

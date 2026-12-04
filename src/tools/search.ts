@@ -122,58 +122,6 @@ export function register(server: McpServer): void {
           .describe(
             "Only papers published on or before this date, 'YYYY-MM-DD'. Pair with published_after for an explicit window.",
           ),
-        method_category: z
-          .string()
-          .optional()
-          .describe(
-            "Filter by method category e.g. 'reinforcement learning', 'transformer'",
-          ),
-        method_name: z
-          .string()
-          .optional()
-          .describe(
-            "Filter to papers introducing/using a specific named method e.g. 'LoRA', 'YOLO', 'DPO'. Case-insensitive substring match on the extracted method_name field.",
-          ),
-        task: z
-          .string()
-          .optional()
-          .describe(
-            "Filter by task e.g. 'image classification', 'question answering' (partial match)",
-          ),
-        dataset: z
-          .string()
-          .optional()
-          .describe(
-            "Filter to papers that evaluate on a specific dataset e.g. 'MMLU', 'ImageNet'",
-          ),
-        contribution_type: z
-          .enum([
-            "model",
-            "method",
-            "benchmark",
-            "dataset",
-            "survey",
-            "theoretical",
-            "empirical_study",
-            "system",
-          ])
-          .optional()
-          .describe("Filter by paper's contribution type"),
-        task_category: z
-          .enum([
-            "NLP",
-            "Computer Vision",
-            "RL",
-            "Audio/Speech",
-            "Graphs",
-            "Multimodal",
-            "Systems",
-            "Theory",
-            "Security",
-            "Other",
-          ])
-          .optional()
-          .describe("Filter by broad research area"),
         mode: z
           .enum(["keyword", "semantic"])
           .optional()
@@ -198,13 +146,13 @@ export function register(server: McpServer): void {
           .string()
           .optional()
           .describe(
-            "Comma-separated list of fields to return (e.g. 'arxiv_id,title,llm_summary,llm_novelty_score'). If omitted, returns the lean 12-field default unless verbose=true.",
+            "Comma-separated list of fields to return (e.g. 'arxiv_id,title,llm_summary,abstract'). The abstract is only returned when named here. If omitted, returns the lean default unless verbose=true.",
           ),
         verbose: z
           .boolean()
           .optional()
           .describe(
-            "If true, returns the full 28-field paper shape (method/task/dataset extraction, application_domain, baselines, etc.). Default false returns the lean 12-field set. Ignored when `fields` is provided.",
+            "If true, returns the full 21-field shape (the lean default plus primary_category, arxiv_url, pdf_url, rank_score, institution_tags, impact_badge, realized_weight). It does NOT add the abstract: name it in `fields`. Ignored when `fields` is provided.",
           ),
         exclude_ids: z
           .array(z.string())
@@ -229,12 +177,6 @@ export function register(server: McpServer): void {
       github_url_exists,
       published_after,
       published_before,
-      method_category,
-      method_name,
-      task,
-      dataset,
-      contribution_type,
-      task_category,
       mode,
       cursor,
       page,
@@ -301,14 +243,6 @@ export function register(server: McpServer): void {
           params.published_after = published_after;
         if (published_before !== undefined)
           params.published_before = published_before;
-        if (method_category !== undefined)
-          params.method_category = method_category;
-        if (method_name !== undefined) params.method_name = method_name;
-        if (task !== undefined) params.task = task;
-        if (dataset !== undefined) params.dataset = dataset;
-        if (contribution_type !== undefined)
-          params.contribution_type = contribution_type;
-        if (task_category !== undefined) params.task_category = task_category;
         // Default to semantic search — keyword sorts by rank_score (not relevance),
         // which is wrong for natural-language queries (audit 2026-05-14).
         params.mode = mode ?? "semantic";

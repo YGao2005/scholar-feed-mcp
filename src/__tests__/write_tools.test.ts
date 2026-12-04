@@ -33,6 +33,13 @@ function buildTools(): Map<string, ToolHandler> {
 
 const TOOLS = buildTools();
 
+/** Registered definitions (description etc.), for tests that assert on tool text. */
+const TOOLS_BY_NAME = (() => {
+  const { server, tools } = makeFakeServer();
+  registerAllTools(server);
+  return tools;
+})();
+
 function handlerFor(name: string): ToolHandler {
   const h = TOOLS.get(name);
   if (!h) throw new Error(`tool not registered: ${name}`);
@@ -513,7 +520,7 @@ describe("find_gaps handler", () => {
 });
 
 // ---------------------------------------------------------------------------
-// embed_text.ts — POST endpoint, body, pro_required passthrough
+// embed_text.ts — POST endpoint, body, account_required wall
 // ---------------------------------------------------------------------------
 
 describe("embed_text handler", () => {
@@ -529,16 +536,36 @@ describe("embed_text handler", () => {
     assert.ok(String(body.text).includes("KV-cache"));
   });
 
-  it("surfaces the pro_required envelope verbatim (anon/free)", async () => {
-    const message =
-      "embed_text is Pro-only. Get a key at scholarfeed.org/settings";
+  it("tells an anonymous caller to get a (free) key, not to buy Pro", async () => {
+    // The REAL envelope (backend api/routers/public.py `_require_account`, since
+    // 2026-09-06): embeddings need an account of ANY tier, so the wall is
+    // `account_required`, never `pro_required`. errors.py pops `message` into `detail`
+    // and keeps `error`/`feature`/`upgrade_url` as extensions.
+    const body = JSON.stringify({
+      type: "about:blank",
+      title: "Forbidden",
+      status: 403,
+      detail:
+        "Text embeddings need a free Scholar Feed account — they cost us a model call per request.",
+      code: "account_required",
+      error: "account_required",
+      feature: "embeddings",
+      upgrade_url: "/settings",
+    });
     const { result } = await invoke(
       "embed_text",
       { text: "x", task_type: "RETRIEVAL_DOCUMENT" },
-      { status: 403, body: JSON.stringify({ error: "pro_required", message }) },
+      { status: 403, body },
     );
     assert.strictEqual(result.isError, true);
-    assert.ok(result.content[0].text.includes(message));
+    assert.match(result.content[0].text, /SF_API_KEY/);
+    assert.doesNotMatch(result.content[0].text, /Pro (plan|account)|pricing/i);
+  });
+
+  it("describes itself as account-gated, not Pro-gated", () => {
+    const description = TOOLS_BY_NAME.get("embed_text")?.description ?? "";
+    assert.doesNotMatch(description, /Pro-only/i);
+    assert.match(description, /account_required/);
   });
 });
 

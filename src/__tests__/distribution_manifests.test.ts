@@ -27,6 +27,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { registerAllTools } from "../tools/index.js";
+import { makeFakeServer } from "./helpers.js";
 
 const read = (f: string) => readFileSync(f, "utf8");
 const json = (f: string) => JSON.parse(read(f)) as Record<string, unknown>;
@@ -174,4 +176,72 @@ test("the codex plugin manifest resolves the install URL third parties publish",
   assert.ok(entry, "mcp.json must declare the scholar-feed server");
   assert.equal(entry.command, "npx");
   assert.ok(entry.args.includes("scholar-feed-mcp@latest"));
+});
+
+/** The names the server really registers: the single source of truth for listings. */
+function registeredToolNames(): string[] {
+  const { server, tools } = makeFakeServer();
+  registerAllTools(server);
+  return [...tools.keys()].sort();
+}
+
+test("manifest.json lists exactly the tools the server registers", () => {
+  // manifest.json says `tools_generated: true`, but nothing generated it: it carried 11
+  // of 27 tools on 2026-12-04, so the MCPB bundle's directory page hid 16 working tools
+  // (every library, collection and watch tool). This is the backstop.
+  const doc = json("manifest.json") as { tools?: { name: string }[] };
+  const listed = (doc.tools ?? []).map((t) => t.name).sort();
+  assert.deepEqual(listed, registeredToolNames());
+  for (const t of doc.tools ?? []) {
+    assert.ok(
+      (t as { description?: string }).description,
+      `${t.name} has no description in manifest.json`,
+    );
+  }
+});
+
+test("the plugin marketplace states the real tool count", () => {
+  const doc = json(".claude-plugin/marketplace.json") as {
+    plugins: { description: string }[];
+  };
+  const want = registeredToolNames().length;
+  for (const p of doc.plugins) {
+    const m = p.description.match(/\((\d+) tools\)/);
+    assert.ok(
+      m,
+      `plugin description has no "(N tools)" claim: ${p.description}`,
+    );
+    assert.equal(
+      Number(m[1]),
+      want,
+      `marketplace.json says ${m[1]} tools, the server registers ${want}`,
+    );
+  }
+});
+
+test("no copy surface calls embed_text Pro-only (it needs an account of any tier)", () => {
+  // Backend api/routers/public.py `_require_account` (retired the Pro gate 2026-09-06).
+  // Checked per CLAUSE, not per line: README legitimately says "find_gaps is Pro-only"
+  // in the same sentence that says embed_text is not.
+  for (const file of COPY_SURFACES) {
+    if (!existsSync(file)) continue;
+    for (const line of read(file).split("\n")) {
+      for (const clause of line.split(/;\s|\.\s/)) {
+        if (!/embed_text|embeddings?/i.test(clause)) continue;
+        assert.ok(
+          !/pro[- ]only|pro_required/i.test(clause),
+          `${file} still calls embeddings Pro-only: "${clause.trim().slice(0, 120)}"`,
+        );
+      }
+    }
+  }
+});
+
+test("README states the backend's find_gaps rate limit (15/min)", () => {
+  // api/routers/gaps.py: @limiter.limit("15/minute"). README said 20/min.
+  const row = read("README.md")
+    .split("\n")
+    .find((l) => /^\|\s*`find_gaps`\s*\|\s*\d+\/min/.test(l));
+  assert.ok(row, "README rate-limit table has no find_gaps row");
+  assert.match(row, /15\/min/);
 });

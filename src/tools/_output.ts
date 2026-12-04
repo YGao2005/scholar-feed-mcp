@@ -80,8 +80,8 @@ export function statusContent(
 }
 
 /**
- * A paper record across the lean (12-field), search (+similarity), verbose
- * (~18-field) and field-orientation variants. Loose + all-optional so it accepts
+ * A paper record across the lean (14-field), search (+similarity), verbose
+ * (21-field) and field-orientation variants. Loose + all-optional so it accepts
  * every variant — and any future extraction field — without ever rejecting.
  */
 const paperObject = z
@@ -132,7 +132,7 @@ const paperObject = z
   })
   .catchall(z.unknown())
   .describe(
-    "A paper record. Verbose calls add extraction fields (method_name, datasets, baselines, ...).",
+    "A paper record. Verbose calls add primary_category, arxiv_url, pdf_url, rank_score, institution_tags, impact_badge, realized_weight.",
   );
 
 /**
