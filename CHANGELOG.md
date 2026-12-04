@@ -1,5 +1,53 @@
 # Changelog
 
+## [Unreleased]
+
+## [3.21.0] - 2026-12-04
+
+### Fixed
+
+- **`save_paper` no longer strips a paper out of its collections.** The backend's
+  `/interactions/save` is a toggle, and un-saving also deletes the paper from every
+  collection. The old tool toggled first and "corrected" afterwards, so calling it on an
+  already-saved paper re-saved it with its collection filing gone. It now reads your
+  library first, never toggles a paper that is already saved, and refuses (pointing at
+  `add_to_collection`) when it cannot confirm the state.
+- **Errors now say what went wrong.** A 400, 404 or 422 used to reach the agent as
+  `API request failed (HTTP 404)`; the backend's explanation ("Paper not found: ...",
+  "Invalid cursor format", `limit: Input should be greater than or equal to 1`) is now
+  included, collapsed to one line and length-capped. A 5xx shows its detail only when the
+  backend marks it a generic internal error and the text is a plain sentence, plus the
+  `request_id`; HTML error pages and coded errors stay opaque.
+- **A 429 no longer tells a caller who already sent an API key to "add an API key".** Only
+  the backend's `rate_limited` code is described as a per-minute limit; any other keyed 429
+  (for example the concurrent-request cap) gets neutral copy with the backend's own text.
+  `Retry-After` is reported when the backend sends it.
+
+### Removed
+
+- **`search_papers`: `method_category`, `method_name`, `task`, `dataset`,
+  `contribution_type`, `task_category`.** The backend has ignored them since 2026-05-31, so
+  a call that passed one got unfiltered results and no warning.
+- **`create_watch`: `author_id`, `category`, `scope_to_citations_of`.** The backend answers
+  every one with a 400 (`unsupported_seed`). Author and category watches are available as
+  `criteria.authors` / `criteria.categories`; there is no supported "papers citing this one
+  paper" watch yet.
+
+### Changed
+
+- Stale tool text corrected to match what the backend serves. `embed_text` needs an account
+  of any tier, not Pro (anonymous callers get `account_required`). `ask_library` is 20
+  questions/month on a free account, not 1. `get_citations` sorts by citation count, not
+  rank score. `get_field_orientation` makes one embedding call (it said "no LLM calls").
+  `annotate_paper` no longer claims `fetch_fulltext` returns about 800 characters by
+  default. `verbose=true` is a 21-field shape, not 28, and does not include the abstract
+  (name it in `fields`); fixed in `search_papers`, `get_paper`, `get_citations` and
+  `list_library`.
+- README: `find_gaps` is rate-limited at 15/min, not 20, and `get_field_orientation` is no
+  longer described as returning subfields or open problems.
+- `manifest.json` lists all 27 tools (it listed 11) and the plugin marketplace says 27
+  (it said 26). Tests now assert both against the registered tools.
+
 ## [3.14.0] - 2026-08-25
 
 ### Added

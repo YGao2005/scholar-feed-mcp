@@ -80,24 +80,45 @@ export function stubFetch(opts?: {
   json?: unknown;
   body?: string;
   throwError?: Error;
+  /**
+   * Per-request responder, for tools that make SEVERAL calls and need a different
+   * answer to each (a stateful fake backend). When present it wins over
+   * status/json/body, which answer every request identically.
+   */
+  respond?: (req: CapturedRequest) => {
+    status?: number;
+    json?: unknown;
+    body?: string;
+    headers?: Record<string, string>;
+  };
 }): { calls: CapturedRequest[]; restore: () => void } {
   const calls: CapturedRequest[] = [];
   const original = globalThis.fetch;
-  const status = opts?.status ?? 200;
-  const payload = opts?.body ?? JSON.stringify(opts?.json ?? { ok: true });
+  const defaultStatus = opts?.status ?? 200;
+  const defaultPayload =
+    opts?.body ?? JSON.stringify(opts?.json ?? { ok: true });
 
   globalThis.fetch = (async (
     input: string | URL | Request,
     init?: RequestInit,
   ): Promise<Response> => {
-    calls.push({ url: String(input), init });
+    const req: CapturedRequest = { url: String(input), init };
+    calls.push(req);
     if (opts?.throwError) throw opts.throwError;
+    const routed = opts?.respond?.(req);
+    const status = routed?.status ?? defaultStatus;
+    const payload = routed
+      ? (routed.body ?? JSON.stringify(routed.json ?? { ok: true }))
+      : defaultPayload;
     // 204/205/304 are null-body statuses — the Response constructor rejects a
     // (even empty) string body there, so emit a null body to stub them faithfully.
     const nullBody = status === 204 || status === 205 || status === 304;
     return new Response(nullBody ? null : payload, {
       status,
-      headers: { "content-type": "application/json" },
+      headers: {
+        "content-type": "application/json",
+        ...(routed?.headers ?? {}),
+      },
     });
   }) as typeof fetch;
 

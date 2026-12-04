@@ -602,30 +602,36 @@ describe("fetch_fulltext batch mode", () => {
     request_id: "f5ef960f",
   };
 
-  // POLICY, not a bug to be fixed here: `validation_error` is the generic 422 bucket —
-  // it also covers FastAPI's own schema failures, so relaying its `detail` would ship
-  // arbitrary internal validation prose to agents. It is permanently OFF the client's
-  // ACTIONABLE_PROBLEM_CODES allowlist, and this test is what keeps it off.
+  // POLICY CHANGE 2026-12-04 (this test used to assert the OPPOSITE — that the copy was
+  // refused). The old stance: `validation_error` is the generic 422 bucket, so relaying
+  // its `detail` could ship "arbitrary internal validation prose" to agents; it was kept
+  // off the allowlist and the agent saw only "API request failed (HTTP 422)". Live
+  // measurement showed what that costs: every 400/404/422 — unknown paper id, bad cursor,
+  // limit=0 — reached the agent with no hint of what to fix, so it retried blind.
   //
-  // DO NOT "FIX" THIS BY ALLOWLISTING `validation_error`. That is the fail-open pattern
-  // the allowlist exists to prevent. The remedy copy reaches the model by the backend
-  // giving this wall its own stable code instead (backend #200: the raise site sends
-  // `{error: "sections_required", message: ...}`), which the next test covers.
+  // The reconciliation is that there are now TWO paths, and only one of them is trusted:
+  //   - ACTIONABLE_PROBLEM_CODES: verbatim, plus upgrade_url. Still an allowlist, and
+  //     `validation_error` is STILL not on it (that would be the fail-open pattern).
+  //   - the status-based message: every 4xx `detail` is relayed after being collapsed to
+  //     one line and capped, FastAPI field errors are rendered as `field: reason` with
+  //     the caller's `input` dropped, and a 5xx is relayed only for the backend's generic
+  //     `internal_error` code AND a plain sentence. Anything else stays opaque.
+  // So this wall's remedy copy now reaches the model even under the generic code.
   //
   // Captured 2026-09-07, when prod really did send the generic code here and the copy
   // really was dropped — worth keeping as the fixture that found it.
-  it("refuses to relay a detail carrying only the generic validation_error code", async () => {
+  it("relays a detail carrying only the generic validation_error code, via the sanitised path", async () => {
     const { result } = await invoke(
       "fetch_fulltext",
       { arxiv_ids: ["A", "B"] },
       { status: 422, json: PROD_422 },
     );
     assert.strictEqual(result.isError, true);
-    assert.doesNotMatch(
+    assert.match(result.content[0].text, /HTTP 422/);
+    assert.match(
       result.content[0].text,
       /name the sections you need/,
-      "if this now passes the copy through, the backend gave the wall its own code — " +
-        "invert this test and drop the gap note above",
+      "the generic-code 422 detail must reach the agent: it is the whole remedy",
     );
   });
 

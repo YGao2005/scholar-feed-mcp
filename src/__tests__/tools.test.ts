@@ -176,10 +176,12 @@ describe("watch tools surface", () => {
     assert.match(tools.get("delete_watch")!.description, /idempotent/i);
   });
 
-  it("create_watch exposes name, novelty_min, and every seed selector", () => {
+  it("create_watch exposes name, novelty_min, and every seed selector the backend supports", () => {
     const { server, tools } = makeFakeServer();
     registerAllTools(server);
     const schema = tools.get("create_watch")!.inputSchema;
+    // The backend's _SUPPORTED_SEED_KINDS is topic/collection/anchor/filter; the
+    // author/category/citations selectors were removed (see dead_params.test.ts).
     for (const key of [
       "name",
       "novelty_min",
@@ -187,9 +189,7 @@ describe("watch tools surface", () => {
       "collection_name",
       "collection_id",
       "anchor_paper_id",
-      "scope_to_citations_of",
-      "author_id",
-      "category",
+      "criteria",
     ]) {
       assert.ok(key in schema, `create_watch inputSchema must include ${key}`);
     }

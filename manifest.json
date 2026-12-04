@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "scholar-feed-mcp",
   "display_name": "Scholar Feed",
-  "version": "3.20.0",
+  "version": "3.21.0",
   "description": "Semantic search, citation graph, full text, embeddings, and BibTeX export over 600,000+ CS/AI/ML papers.",
   "icon": "assets/icon-marketplace.png",
   "long_description": "Scholar Feed gives your AI assistant a research copilot over 600,000+ CS/AI/ML papers: semantic search, citation-graph traversal, co-author graphs, full-text extraction, foundational-lineage lookup, text embeddings, and saved libraries, collections, and standing watches. Works anonymously at 200 calls/month, or 500/month with a free API key.",
@@ -52,7 +52,7 @@
   "tools": [
     {
       "name": "search_papers",
-      "description": "Semantic + keyword search over the 600k+ paper corpus."
+      "description": "Semantic + keyword search over the 600k+ paper corpus, with similar-paper, citation-scoped and trending modes."
     },
     {
       "name": "get_paper",
@@ -60,11 +60,11 @@
     },
     {
       "name": "get_citations",
-      "description": "Citation graph for a paper, ranked by citing-paper impact."
+      "description": "Citation graph for a paper, most-cited first."
     },
     {
       "name": "fetch_fulltext",
-      "description": "Extract the full text of an arXiv paper."
+      "description": "Read papers' text by section; up to 8 papers per call."
     },
     {
       "name": "find_author",
@@ -76,23 +76,87 @@
     },
     {
       "name": "embed_text",
-      "description": "Embed text into a 768-dim vector for HyDE-style retrieval."
+      "description": "Embed text into a 768-dim vector for HyDE-style retrieval (needs a free API key)."
     },
     {
       "name": "get_field_orientation",
-      "description": "Candidate foundational papers, subfields, and open problems for a topic."
+      "description": "Candidate foundational papers for a research topic, ranked by citations and similarity."
     },
     {
       "name": "get_foundational_lineage",
       "description": "The foundational work for a paper's niche via the citation graph."
     },
     {
+      "name": "check_drift",
+      "description": "Check whether a method is superseded, and by what, with critique receipts."
+    },
+    {
       "name": "find_gaps",
-      "description": "Surface important related work missing from a set of papers (requires a key)."
+      "description": "Surface important related work missing from your library or a collection (requires a Pro key)."
     },
     {
       "name": "ask_library",
       "description": "Answer a question using only the papers in your saved library (requires a key)."
+    },
+    {
+      "name": "save_paper",
+      "description": "Save a paper to your library (requires a key)."
+    },
+    {
+      "name": "unsave_paper",
+      "description": "Remove a paper from your library (requires a key)."
+    },
+    {
+      "name": "like_paper",
+      "description": "Send a 'more like this' signal for a paper (requires a key)."
+    },
+    {
+      "name": "list_library",
+      "description": "List your saved papers with your notes and collections (requires a key)."
+    },
+    {
+      "name": "annotate_paper",
+      "description": "Record your own verdict on a paper so later sessions can reuse it (requires a key)."
+    },
+    {
+      "name": "list_collections",
+      "description": "List your collections with paper counts (requires a key)."
+    },
+    {
+      "name": "create_collection",
+      "description": "Create a named collection (requires a key)."
+    },
+    {
+      "name": "add_to_collection",
+      "description": "Add a paper to a collection, saving it if needed (requires a key)."
+    },
+    {
+      "name": "remove_from_collection",
+      "description": "Remove a paper from a collection; it stays saved (requires a key)."
+    },
+    {
+      "name": "create_watch",
+      "description": "Create a standing watch that is checked daily for new matching papers (requires a key)."
+    },
+    {
+      "name": "list_watches",
+      "description": "List your watches with pending hit counts (requires a key)."
+    },
+    {
+      "name": "check_watches",
+      "description": "Pull new matches for your watches (requires a key)."
+    },
+    {
+      "name": "update_watch",
+      "description": "Rename or retarget a watch (requires a key)."
+    },
+    {
+      "name": "preview_watch",
+      "description": "Dry-run a watch filter over recent papers without creating it (requires a key)."
+    },
+    {
+      "name": "delete_watch",
+      "description": "Delete a watch (requires a key)."
     }
   ]
 }

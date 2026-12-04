@@ -7,11 +7,19 @@
  * in-session check_watches pull. Watches are account-bound and require an SF_API_KEY.
  *
  * Seed model (mirrors search_papers): a watch has exactly ONE primary selector —
- *   q | collection_name | collection_id | anchor_paper_id |
- *   scope_to_citations_of | author_id | category
+ *   q | collection_name | collection_id | anchor_paper_id
  * plus a novelty_min floor (default 0.5). The seed is passed THROUGH to the backend;
  * the backend resolves collection_name → collection_id and replays the query in its
  * daily eval job (see .local-docs/watches-backend-spec.md §3).
+ *
+ * REMOVED 2026-12-04: the legacy author_id / category / scope_to_citations_of selectors.
+ * The backend supports only the topic, collection, anchor and filter seed kinds
+ * (api/routers/watches.py _SUPPORTED_SEED_KINDS) and answered the other three with a
+ * 400 "unsupported_seed ... coming soon" on EVERY call, so offering them was a trap.
+ * Author and category watches live in the structured form (criteria.authors,
+ * criteria.categories). There is NO supported watch on "papers citing this one arXiv id":
+ * criteria.collections with relation "cites" matches papers that cite a member of one of
+ * YOUR collections, which is a different question.
  *
  * Idempotency:
  *   create_watch — get-or-create by name (backend returns the existing watch on a
@@ -95,18 +103,12 @@ function buildSeed(args: {
   collection_name?: string;
   collection_id?: string;
   anchor_paper_id?: string;
-  scope_to_citations_of?: string;
-  author_id?: string;
-  category?: string;
 }): Record<string, unknown> | null {
   const selectors: Array<[string, string, unknown]> = [
     ["topic", "q", args.q],
     ["collection", "collection_name", args.collection_name],
     ["collection", "collection_id", args.collection_id],
     ["anchor", "anchor_paper_id", args.anchor_paper_id],
-    ["citations_of", "scope_to_citations_of", args.scope_to_citations_of],
-    ["author", "author_id", args.author_id],
-    ["category", "category", args.category],
   ];
   const set = selectors.filter(([, , v]) => v !== undefined);
   if (set.length !== 1) return null;
@@ -248,24 +250,6 @@ export function register(server: McpServer): void {
           .describe(
             "Watch papers similar to this arXiv ID. One seed selector only.",
           ),
-        scope_to_citations_of: z
-          .string()
-          .optional()
-          .describe(
-            "Watch new papers citing this arXiv ID. One seed selector only.",
-          ),
-        author_id: z
-          .string()
-          .optional()
-          .describe(
-            "Watch an author's new work, by author ID. One seed selector only.",
-          ),
-        category: z
-          .string()
-          .optional()
-          .describe(
-            "Watch an arXiv category (e.g. 'cs.LG'), filtered by novelty_min. One seed selector only.",
-          ),
         criteria: filterCriteria
           .optional()
           .describe(
@@ -289,9 +273,6 @@ export function register(server: McpServer): void {
       collection_name,
       collection_id,
       anchor_paper_id,
-      scope_to_citations_of,
-      author_id,
-      category,
       criteria,
       recency_days,
     }) => {
@@ -315,14 +296,11 @@ export function register(server: McpServer): void {
           collection_name,
           collection_id,
           anchor_paper_id,
-          scope_to_citations_of,
-          author_id,
-          category,
         });
         if (seed === null) {
           return errorResult(
             new Error(
-              "Provide exactly one seed selector: q, collection_name, collection_id, anchor_paper_id, scope_to_citations_of, author_id, or category.",
+              "Provide exactly one seed selector (q, collection_name, collection_id, anchor_paper_id), or a structured `criteria` filter (criteria.authors / criteria.categories cover author and category watches).",
             ),
           );
         }

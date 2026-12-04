@@ -18,7 +18,7 @@ export function register(server: McpServer): void {
       annotations: { readOnlyHint: true, destructiveHint: false },
       outputSchema: papersOutput,
       description:
-        "Get the citation graph for a paper, sorted by citing-paper rank_score (highest-impact first). 'citing' = outgoing references this paper cites; 'cited_by' = incoming citations from other papers. Default response is a lean 12-field shape per paper — pass verbose=true for the full 28-field shape.",
+        "Get the citation graph for a paper, sorted by citation_count (most-cited first). 'citing' = outgoing references this paper cites; 'cited_by' = incoming citations from other papers. Default response is the lean paper shape; verbose=true adds 7 more fields (not the abstract).",
       inputSchema: {
         arxiv_id: z.string().min(1).describe("arXiv ID of the paper"),
         direction: z
@@ -38,13 +38,13 @@ export function register(server: McpServer): void {
           .string()
           .optional()
           .describe(
-            "Comma-separated list of fields to return (e.g. 'arxiv_id,title,llm_summary,llm_novelty_score'). If omitted, returns the lean 12-field default unless verbose=true.",
+            "Comma-separated list of fields to return (e.g. 'arxiv_id,title,llm_summary,abstract'). The abstract is only returned when named here. If omitted, returns the lean default unless verbose=true.",
           ),
         verbose: z
           .boolean()
           .optional()
           .describe(
-            "If true, returns the full 28-field paper shape. Default false returns the lean 12-field set. Ignored when `fields` is provided.",
+            "If true, returns the full 21-field shape (lean default plus primary_category, arxiv_url, pdf_url, rank_score, institution_tags, impact_badge, realized_weight). Does NOT add the abstract. Ignored when `fields` is provided.",
           ),
         exclude_ids: z
           .array(z.string())

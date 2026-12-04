@@ -191,12 +191,14 @@ const ACTIONABLE_PROBLEM_CODES = new Set([
   // (a Zod refinement does not serialise into JSON Schema, so the model would meet an
   // invisible wall) — which makes surfacing the backend's own text load-bearing.
   //
-  // INERT AS OF 2026-09-07: prod sends this wall as code "validation_error", the
-  // GENERIC bucket, so it still falls through to "API request failed (HTTP 422)".
-  // `validation_error` is deliberately NOT added here instead: it is the catch-all for
-  // every 422 in a backend this repo does not own, so admitting it would be the
-  // fail-open pattern the note below forbids. Listed now so the copy flows the moment
-  // the backend gives this wall its own code, with no second MCP release.
+  // As of 2026-09-07 prod sends this wall as code "validation_error", the GENERIC
+  // bucket, so it does not match here. Its `detail` still reaches the agent, though:
+  // since 2026-12-04 every 4xx's detail flows through the status-based path in
+  // throwApiError (single-line, length-capped, see problemParts). `validation_error`
+  // is deliberately NOT added to THIS set: membership here means "trusted verbatim,
+  // including upgrade_url", which would be the fail-open pattern the note below
+  // forbids for a catch-all code in a backend this repo does not own. Listed now so the
+  // copy flows verbatim the moment the backend gives this wall its own code.
   "sections_required",
 ]);
 
@@ -218,7 +220,7 @@ const PRO_GATE_CODES = new Set(["pro_required"]);
  *     watch. Pro lets you track more — scholarfeed.org/upgrade").
  *  2. `{ code, detail }` — the backend's RFC-9457 problem+json envelope, which
  *     every `HTTPException` is re-rendered into: the raiser's `message` becomes
- *     `detail`. Without this case those gates (embed_text's `pro_required`, and
+ *     `detail`. Without this case those gates (find_gaps' `pro_required`, and
  *     any future coded gate) went opaque, because the shape-1 keys are gone by
  *     the time the body reaches us.
  *
@@ -401,6 +403,134 @@ export function freeSurfaceSignupUrl(): string | null {
   if (getCurrentCreds()) return null;
   if (getApiKey()) return null;
   return signupUrl("mcpfree");
+}
+
+/**
+ * Longest backend `detail` we will relay. Backend copy is a sentence or two; anything
+ * longer is not for an agent's context window.
+ */
+const MAX_DETAIL_CHARS = 300;
+
+/** Collapse whitespace to one line and cap the length. */
+function oneLine(raw: string, max = MAX_DETAIL_CHARS): string {
+  const t = raw.replace(/\s+/g, " ").trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+/**
+ * A server-side (>= 500) `detail` we are willing to relay.
+ *
+ * Fail-closed on purpose. The backend's own 5xx strings are short fixed sentences
+ * ("Search query failed", "Embedding service unavailable, try mode=keyword"), but this
+ * repo does not own the backend and a 5xx is exactly where an exception message, a DSN
+ * or a stringified dict (health.py's 503 detail is `{"error":..,"message":str(e)}`)
+ * would surface. So BOTH must hold: the envelope carries the backend's generic
+ * `internal_error` code (a coded 5xx like `db_unavailable` stays opaque, as the
+ * allowlist above intends) AND the text is a plain sentence — letters, spaces and a
+ * little punctuation. No digits, colons, slashes, `@` or brackets means no host:port,
+ * URL, DSN, path or serialised object can ride through.
+ */
+function relayableServerDetail(code: unknown, detail: string): boolean {
+  return (
+    code === "internal_error" &&
+    detail.length <= 200 &&
+    /^[A-Za-z][A-Za-z ,.'=_-]*$/.test(detail)
+  );
+}
+
+/** One FastAPI validation error -> "query.limit: Input should be >= 1". */
+function fieldError(entry: unknown): string | null {
+  if (entry === null || typeof entry !== "object") return null;
+  const rec = entry as Record<string, unknown>;
+  if (typeof rec.msg !== "string") return null;
+  const path = Array.isArray(rec.loc)
+    ? rec.loc
+        .filter((p) => typeof p === "string" || typeof p === "number")
+        .filter((p) => p !== "query" && p !== "body" && p !== "path")
+        .join(".")
+    : "";
+  return `${path || "request"}: ${oneLine(rec.msg, 120)}`;
+}
+
+interface ProblemParts {
+  /** The envelope's stable machine code (`rate_limited`, `not_found`, ...), if any. */
+  code: string | null;
+  /** The explanation to show after "(HTTP n)", already one-line and capped. */
+  text: string | null;
+  /** Only for server errors: the id support can look up. */
+  requestId: string | null;
+}
+
+/**
+ * Pull the backend's explanation out of an RFC-9457 problem+json body, for the
+ * status-based messages (everything that is not a deliberate wall — see
+ * structuredBackendMessage for those).
+ *
+ *  - 4xx: `detail` is hand-written by the route ("Paper not found: 9999.99999",
+ *    "Invalid cursor format", "direction must be 'citing' ... or 'cited_by'"). That is
+ *    precisely what an agent needs to fix its call, and "API request failed (HTTP 404)"
+ *    threw it away. A FastAPI schema failure (422) says only "Request validation
+ *    failed." in `detail`; the actionable part is `errors[]`, rendered as `loc: msg`
+ *    (never `input`/`ctx`, which echo caller data).
+ *  - 5xx: see relayableServerDetail. Otherwise opaque.
+ *  - Non-JSON bodies (a Cloudflare/Heroku HTML page) yield nothing.
+ */
+function problemParts(status: number, body: string): ProblemParts {
+  const none: ProblemParts = { code: null, text: null, requestId: null };
+  if (!body) return none;
+  let rec: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (parsed === null || typeof parsed !== "object") return none;
+    rec = parsed as Record<string, unknown>;
+  } catch {
+    return none;
+  }
+
+  const pieces: string[] = [];
+  if (typeof rec.detail === "string") {
+    const detail = oneLine(rec.detail);
+    const stringifiedContainer = /^[{[]/.test(detail);
+    const ok =
+      detail.length > 0 &&
+      !stringifiedContainer &&
+      (status < 500 || relayableServerDetail(rec.code, detail));
+    if (ok) pieces.push(detail);
+  }
+  if (status < 500 && Array.isArray(rec.errors)) {
+    const fields = rec.errors
+      .map(fieldError)
+      .filter((f): f is string => f !== null)
+      .slice(0, 5);
+    if (fields.length > 0) {
+      // "Request validation failed." adds nothing once the fields are named.
+      if (
+        pieces.length === 1 &&
+        /^request validation failed\.?$/i.test(pieces[0])
+      ) {
+        pieces.length = 0;
+      }
+      pieces.push(...fields);
+    }
+  }
+
+  const rid =
+    typeof rec.request_id === "string" && /^[\w-]{1,64}$/.test(rec.request_id)
+      ? rec.request_id
+      : null;
+  return {
+    code: typeof rec.code === "string" ? rec.code : null,
+    text: pieces.length > 0 ? pieces.join("; ") : null,
+    requestId: status >= 500 ? rid : null,
+  };
+}
+
+/** Retry-After as whole seconds (1..3600), or null when absent/unusable. */
+function retryAfterSeconds(response: Response): number | null {
+  const raw = response.headers.get("retry-after");
+  if (raw === null) return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 1 && n <= 3600 ? n : null;
 }
 
 class ScholarFeedClient {
@@ -619,14 +749,53 @@ class ScholarFeedClient {
             "account lacks, or an edge/WAF rule may have blocked the request. Check the " +
             "key at https://www.scholarfeed.org/settings; retrying unchanged will not help.",
         );
-      case 429:
+      case 429: {
+        const wait = retryAfterSeconds(response);
+        const waitCopy = wait !== null ? ` Retry after about ${wait}s.` : "";
+        if (isMissingCredentials()) {
+          throw new Error(
+            "Rate limit exceeded. Add an API key for higher limits — " +
+              "get one free at https://www.scholarfeed.org/settings" +
+              waitCopy,
+          );
+        }
+        // A key WAS sent, so "add an API key" is both wrong and unactionable. Which
+        // 429 is it? The backend (api/errors.py) emits three that reach this branch:
+        // `rate_limited` (slowapi's per-minute window), `too_many_requests` (the
+        // per-account in-flight cap, "Too many concurrent requests") and, for anonymous
+        // callers only, `anon_daily_limit`. A monthly or burst WALL arrives as the
+        // allowlisted `quota_exceeded` envelope and never gets here. So claim "per-minute"
+        // ONLY for `rate_limited`; anything else gets neutral copy plus the backend's text.
+        const problem = problemParts(429, body);
+        if (problem.code === "rate_limited") {
+          const limit = problem.text
+            ?.replace(/^rate limit exceeded:?\s*/i, "")
+            .trim();
+          throw new Error(
+            `Rate limit exceeded${limit ? ` (${limit})` : ""}. Your API key was already sent, ` +
+              "so a different key will not help: this is a per-minute limit on this " +
+              `endpoint. Wait for the window to reset and retry.${waitCopy}`,
+          );
+        }
         throw new Error(
-          "Rate limit exceeded. Add an API key for higher limits — " +
-            "get one free at https://www.scholarfeed.org/settings",
+          `Too many requests (HTTP 429)${problem.text ? `: ${problem.text}` : ""}. ` +
+            "Your API key was already sent, so adding one will not help. Retry shortly " +
+            `and avoid issuing calls in parallel.${waitCopy}`,
         );
-      default:
-        // Truncate body to avoid leaking internal details to LLM
-        throw new Error(`API request failed (HTTP ${response.status})`);
+      }
+      default: {
+        // Relay the backend's own explanation where it is safe to (see problemParts);
+        // an HTML error page, an unknown 5xx code or a non-JSON body stays opaque.
+        const { text, requestId } = problemParts(response.status, body);
+        const rid = requestId ? ` [request_id ${requestId}]` : "";
+        const hint =
+          response.status >= 500
+            ? " Server-side error; retrying may help."
+            : "";
+        throw new Error(
+          `API request failed (HTTP ${response.status})${text ? `: ${text}` : ""}${hint}${rid}`,
+        );
+      }
     }
   }
 }

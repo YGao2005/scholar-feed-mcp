@@ -46,7 +46,7 @@ import { register as registerCheckDrift } from "./check_drift.js";
  * Register all Scholar Feed MCP tools on the provided server instance.
  *
  * Current surface (27 tools, since v3.15.0):
- *   9 read/search tools (anonymous-capable, except embed_text which is Pro) +
+ *   9 read/search tools (anonymous-capable, except embed_text which needs any account) +
  *   check_drift (DriftKB supersession check, anonymous-capable) + find_gaps
  *   (read-only gap analysis, Pro) + ask_library (cited synthesis over
  *   your saved set) + 15 library/collection/watch tools that operate on the
