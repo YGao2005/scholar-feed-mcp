@@ -555,6 +555,199 @@ describe("client error mapping", () => {
   });
 });
 
+describe("client error mapping — the backend's explanation reaches the agent", () => {
+  /** Reject-and-return the message so each case reads as input -> message. */
+  async function messageFor(
+    opts: Parameters<typeof stubFetch>[0],
+    env: Record<string, string | undefined> = { SF_API_KEY: "sf_ok" },
+  ): Promise<string> {
+    let msg = "";
+    await withStub(opts, env, async () => {
+      await assert.rejects(client.get("/x"), (err: unknown) => {
+        msg = err instanceof Error ? err.message : String(err);
+        return true;
+      });
+    });
+    return msg;
+  }
+
+  const problem = (status: number, code: string, detail: string, extra = {}) =>
+    JSON.stringify({
+      type: "about:blank",
+      status,
+      detail,
+      code,
+      request_id: "req-123",
+      ...extra,
+    });
+
+  it("relays a 404's detail (which paper was not found)", async () => {
+    const msg = await messageFor({
+      status: 404,
+      body: problem(404, "not_found", "Paper not found: 9999.99999"),
+    });
+    assert.match(msg, /HTTP 404/);
+    assert.match(msg, /Paper not found: 9999\.99999/);
+  });
+
+  it("relays a 400's detail", async () => {
+    const msg = await messageFor({
+      status: 400,
+      body: problem(400, "bad_request", "Invalid cursor format"),
+    });
+    assert.match(msg, /HTTP 400/);
+    assert.match(msg, /Invalid cursor format/);
+  });
+
+  it("relays a hand-written 422 detail", async () => {
+    const msg = await messageFor({
+      status: 422,
+      body: problem(
+        422,
+        "validation_error",
+        "direction must be 'citing' (outgoing references) or 'cited_by' (incoming citations)",
+      ),
+    });
+    assert.match(msg, /HTTP 422/);
+    assert.match(msg, /direction must be 'citing'/);
+  });
+
+  it("renders a FastAPI validation failure as `field: reason`, without echoing the input", async () => {
+    const msg = await messageFor({
+      status: 422,
+      body: problem(422, "validation_error", "Request validation failed.", {
+        errors: [
+          {
+            type: "greater_than_equal",
+            loc: ["query", "limit"],
+            msg: "Input should be greater than or equal to 1",
+            input: "SECRET_CALLER_VALUE",
+            ctx: { ge: 1 },
+          },
+        ],
+      }),
+    });
+    assert.match(msg, /HTTP 422/);
+    assert.match(msg, /limit: Input should be greater than or equal to 1/);
+    assert.doesNotMatch(msg, /SECRET_CALLER_VALUE/);
+    assert.doesNotMatch(msg, /query\./, "the transport location is noise");
+    assert.doesNotMatch(msg, /Request validation failed/);
+  });
+
+  it("collapses whitespace and caps an over-long detail", async () => {
+    const msg = await messageFor({
+      status: 404,
+      body: problem(
+        404,
+        "not_found",
+        `line one\n\n   line two ${"x".repeat(900)}`,
+      ),
+    });
+    assert.doesNotMatch(msg, /\n/);
+    assert.match(msg, /line one line two/);
+    assert.ok(msg.length < 450, `message was ${msg.length} chars`);
+  });
+
+  it("relays a plain-sentence 5xx detail with its request_id", async () => {
+    const msg = await messageFor({
+      status: 500,
+      body: problem(500, "internal_error", "Search query failed"),
+    });
+    assert.match(msg, /HTTP 500/);
+    assert.match(msg, /Search query failed/);
+    assert.match(msg, /request_id req-123/);
+    assert.match(msg, /retrying may help/);
+  });
+
+  it("keeps a 5xx opaque when the detail is a stringified dict", async () => {
+    // errors.py renders a dict detail as str(dict) under the generic internal_error
+    // code — health.py's 503 puts str(exception) in there.
+    const leaky = JSON.stringify({
+      error: "db_unavailable",
+      message: "could not connect to 10.0.3.14",
+    });
+    const msg = await messageFor({
+      status: 503,
+      body: problem(503, "internal_error", leaky.replace(/"/g, "'")),
+    });
+    assert.match(msg, /HTTP 503/);
+    assert.doesNotMatch(msg, /db_unavailable|10\.0\.3\.14/);
+  });
+
+  it("keeps a 5xx opaque when an internal_error detail carries host/port/DSN text", async () => {
+    const msg = await messageFor({
+      status: 500,
+      body: problem(
+        500,
+        "internal_error",
+        "connection to server at db.internal:5432 failed password authentication",
+      ),
+    });
+    assert.match(msg, /HTTP 500/);
+    assert.doesNotMatch(msg, /db\.internal|5432|password/);
+  });
+
+  it("does not relay a non-JSON (HTML) error page", async () => {
+    const msg = await messageFor({
+      status: 502,
+      body: "<html><body>Bad gateway at 10.1.2.3</body></html>",
+    });
+    assert.match(msg, /HTTP 502/);
+    assert.doesNotMatch(msg, /html|10\.1\.2\.3/i);
+  });
+});
+
+describe("client 429 copy", () => {
+  const limited = (retryAfter?: string) => ({
+    respond: () => ({
+      status: 429,
+      json: {
+        status: 429,
+        code: "rate_limited",
+        detail: "Rate limit exceeded: 30 per 1 minute",
+      },
+      headers: (retryAfter ? { "retry-after": retryAfter } : {}) as Record<
+        string,
+        string
+      >,
+    }),
+  });
+
+  it("does NOT tell a caller who already sent a key to add one", async () => {
+    await withStub(limited("42"), { SF_API_KEY: "sf_ok" }, async () => {
+      await assert.rejects(client.get("/x"), (err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        assert.doesNotMatch(msg, /Add an API key|get one free/i);
+        assert.match(msg, /already sent/);
+        assert.match(msg, /30 per 1 minute/);
+        assert.match(msg, /Retry after about 42s/);
+        return true;
+      });
+    });
+  });
+
+  it("still tells an anonymous caller to add a key, with the retry hint", async () => {
+    await withStub(limited("7"), {}, async () => {
+      await assert.rejects(client.get("/x"), (err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        assert.match(msg, /Add an API key for higher limits/);
+        assert.match(msg, /Retry after about 7s/);
+        return true;
+      });
+    });
+  });
+
+  it("ignores an unusable Retry-After instead of printing it", async () => {
+    await withStub(limited("Wed, 21 Oct 2026 07:28:00 GMT"), {}, async () => {
+      await assert.rejects(client.get("/x"), (err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        assert.doesNotMatch(msg, /Retry after/);
+        return true;
+      });
+    });
+  });
+});
+
 describe("client timeout", () => {
   it("maps an aborted/timed-out fetch to a clear message", async () => {
     const timeoutErr = new Error("aborted");
