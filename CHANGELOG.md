@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [3.21.1] - 2026-12-06
+
+### Fixed
+
+- **An anonymous caller who hits a wall now gets copy an agent can relay.** What an agent
+  shows its user when an anonymous call is refused is the only conversion copy this surface
+  has: the agent cannot click a link or sign up on anyone's behalf, only tell its human
+  what happened, what a free account buys, and where to go.
+  - `anon_capacity_exceeded` (the shared anonymous budget) is now relayed with its own
+    wording (shared limit, your quota was not charged, retry time) instead of collapsing
+    into a generic "Rate limit exceeded".
+  - The anonymous walls (`quota_exceeded` with scope `anon`, `anon_daily_limit`,
+    `anon_capacity_exceeded`) now end with how to attach the key for the transport in use:
+    stdio sets `SF_API_KEY` in the env block and restarts; the remote endpoint takes an
+    `Authorization` header. The backend used to hard-code the stdio instruction, which was
+    wrong for every remote caller. A signed-in caller never sees it.
+  - An anonymous per-minute rate limit is no longer described as lifted by a key (it is the
+    same with or without one). Any other anonymous 429 offers the key as a separate quota,
+    with one link tagged `ref=mcpwall`.
+  - Signup links now open the API-keys tab so the human lands on the key manager.
+
 ## [3.21.0] - 2026-12-04
 
 ### Fixed
