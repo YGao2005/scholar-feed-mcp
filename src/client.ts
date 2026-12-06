@@ -401,7 +401,8 @@ function anonWallHowTo(body: string): string | null {
     const parsed: unknown = JSON.parse(body);
     if (parsed === null || typeof parsed !== "object") return null;
     const rec = parsed as Record<string, unknown>;
-    if (typeof rec.code !== "string" || !ANON_WALL_CODES.has(rec.code)) return null;
+    if (typeof rec.code !== "string" || !ANON_WALL_CODES.has(rec.code))
+      return null;
     // quota_exceeded is also the signed-in wall (an account out of its month): only the
     // anonymous scope is fixed by getting a key.
     if (rec.code === "quota_exceeded" && rec.scope !== "anon") return null;

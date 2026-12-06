@@ -60,7 +60,10 @@ async function messageFor(
     const call = opts.remote
       ? () =>
           runWithCreds(
-            { apiKey: opts.apiKey ?? null, sessionId: "73f67bb3-5a58-4f77-9747-71315718b695" },
+            {
+              apiKey: opts.apiKey ?? null,
+              sessionId: "73f67bb3-5a58-4f77-9747-71315718b695",
+            },
             run,
           )
       : run;
@@ -91,7 +94,11 @@ for (const name of WALL_NAMES) {
       for (const remote of [false, true]) {
         const msg = await messageFor(WALLS[name], { remote });
         const found = links(msg);
-        assert.strictEqual(found.length, 1, `one link (remote=${remote}), got: ${msg}`);
+        assert.strictEqual(
+          found.length,
+          1,
+          `one link (remote=${remote}), got: ${msg}`,
+        );
         const url = new URL(found[0]);
         assert.strictEqual(url.origin, "https://www.scholarfeed.org");
         assert.strictEqual(url.pathname, "/settings");
