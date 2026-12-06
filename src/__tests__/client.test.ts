@@ -786,7 +786,7 @@ describe("client 429 copy", () => {
       await assert.rejects(client.get("/x"), (err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
         assert.match(msg, /signing up will not lift it/);
-        assert.ok(!msg.includes("scholarfeed.org"), msg); // no CTA for a limit a key cannot lift
+        assert.ok(!msg.includes("http"), msg); // no CTA link at all for a limit a key cannot lift
         assert.match(msg, /Retry after about 7s/);
         return true;
       });
