@@ -180,6 +180,11 @@ const ACTIONABLE_PROBLEM_CODES = new Set([
   "pro_required",
   "quota_exceeded",
   "anon_daily_limit",
+  // The shared anonymous budget (backend api/anon_budget.py): fixed, hand-written copy
+  // saying the limit is shared by ALL anonymous callers, that the caller's own quota was
+  // not charged, when to retry, and that a key is exempt. Without this entry the agent
+  // got the generic "Rate limit exceeded" and none of that.
+  "anon_capacity_exceeded",
   // watches.py raises 403 code="watch_limit" with user-facing copy ("Free accounts
   // can keep N watches..."). It was missing here, so create_watch's wall fell through
   // to the generic status copy and the agent lost the one message that says how to
@@ -357,7 +362,54 @@ function isProGate(body: string): boolean {
  * ~11k anonymous sessions per quarter, so a collision is not a practical concern.
  */
 function signupUrl(ref: string): string {
-  return `${SITE_ORIGIN}/settings?ref=${ref}&s=${getSessionId().replace(/-/g, "").slice(0, 8)}`;
+  // `tab=api-keys` lands the human on the key manager after the sign-in bounce, which is
+  // the one thing the link asked them to fetch (they used to land on the Account tab).
+  return `${SITE_ORIGIN}/settings?ref=${ref}&s=${getSessionId().replace(/-/g, "").slice(0, 8)}&tab=api-keys`;
+}
+
+/**
+ * The walls that tell an ANONYMOUS caller to get a key. The backend's copy for these
+ * stands on its own (stdio installs that never upgrade render it verbatim), but it
+ * cannot say HOW the key gets attached, because that depends on a transport only this
+ * client knows: stdio reads SF_API_KEY from its env block, the remote endpoint reads an
+ * Authorization header per request. The old backend copy hardcoded "set SF_API_KEY",
+ * which is wrong for every remote caller.
+ */
+const ANON_WALL_CODES = new Set([
+  "quota_exceeded",
+  "anon_daily_limit",
+  "anon_capacity_exceeded",
+]);
+
+function attachKeyHowTo(): string {
+  if (getCurrentCreds()) {
+    return (
+      "When your user has the key, they add it to this connection as an " +
+      "`Authorization: Bearer sf_...` header (in the connector or MCP client settings)."
+    );
+  }
+  return (
+    "When your user has the key, they set SF_API_KEY to it in this MCP server's " +
+    "`env` block and restart the server."
+  );
+}
+
+/** The transport-specific "how to attach the key" sentence for an anonymous wall, or null. */
+function anonWallHowTo(body: string): string | null {
+  if (!isMissingCredentials()) return null;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (parsed === null || typeof parsed !== "object") return null;
+    const rec = parsed as Record<string, unknown>;
+    if (typeof rec.code !== "string" || !ANON_WALL_CODES.has(rec.code))
+      return null;
+    // quota_exceeded is also the signed-in wall (an account out of its month): only the
+    // anonymous scope is fixed by getting a key.
+    if (rec.code === "quota_exceeded" && rec.scope !== "anon") return null;
+    return attachKeyHowTo();
+  } catch {
+    return null;
+  }
 }
 
 function missingKeyRemedy(): string {
@@ -715,7 +767,10 @@ class ScholarFeedClient {
     // e.g. a quota/cap wall with an upgrade prompt) wins over the generic
     // status-based copy below.
     const structured = structuredBackendMessage(body);
-    if (structured) throw new Error(structured);
+    if (structured) {
+      const howTo = anonWallHowTo(body);
+      throw new Error(howTo ? `${structured} ${howTo}` : structured);
+    }
 
     switch (response.status) {
       case 401:
@@ -753,10 +808,24 @@ class ScholarFeedClient {
         const wait = retryAfterSeconds(response);
         const waitCopy = wait !== null ? ` Retry after about ${wait}s.` : "";
         if (isMissingCredentials()) {
+          if (problemParts(429, body).code === "rate_limited") {
+            // slowapi's per-minute window. The limit is the same number with or without a
+            // key (it is keyed per caller, not per tier), so "add an API key for higher
+            // limits" was false here and sent the user to sign up for something that
+            // would not help. Say what will.
+            throw new Error(
+              "Rate limit exceeded: this endpoint allows a limited number of calls per " +
+                "minute, and the limit is the same with or without an API key, so " +
+                `signing up will not lift it. Wait for the window to reset and retry.${waitCopy}`,
+            );
+          }
+          // Any other anonymous 429 (the browse cap, a proxy page): cause unknown from
+          // here. Offer the key as a separate quota, tagged so a signup it drives is
+          // attributable, and keep the human in the loop.
           throw new Error(
-            "Rate limit exceeded. Add an API key for higher limits — " +
-              "get one free at https://www.scholarfeed.org/settings" +
-              waitCopy,
+            `Rate limit exceeded.${waitCopy} Anonymous callers share limits; a free ` +
+              `API key is counted separately. If that is useful to your user they can ` +
+              `create one at ${signupUrl("mcpwall")} (do not sign up on their behalf).`,
           );
         }
         // A key WAS sent, so "add an API key" is both wrong and unactionable. Which

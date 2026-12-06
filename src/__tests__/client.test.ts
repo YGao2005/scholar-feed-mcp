@@ -152,10 +152,17 @@ describe("client error mapping", () => {
       },
       {},
       async () => {
-        await assert.rejects(
-          client.get("/x"),
-          /Add an API key for higher limits/,
-        );
+        // Deliberately changed from "Add an API key for higher limits": the per-minute
+        // limit is the same number with or without a key (backend public.py limits are
+        // static strings, keyed per caller), so that sentence sent users to sign up for
+        // something that cannot help.
+        await assert.rejects(client.get("/x"), (err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          assert.match(msg, /per minute/);
+          assert.match(msg, /signing up will not lift it/);
+          assert.doesNotMatch(msg, /Add an API key/);
+          return true;
+        });
       },
     );
     await withStub(
@@ -249,6 +256,8 @@ describe("client error mapping", () => {
         assert.strictEqual(url.pathname, "/settings");
         assert.strictEqual(url.searchParams.get("ref"), "mcp403");
         assert.match(url.searchParams.get("s") ?? "", /^[0-9a-f]{8}$/);
+        // Lands the human on the key manager, not the Account tab.
+        assert.strictEqual(url.searchParams.get("tab"), "api-keys");
         return true;
       });
     });
@@ -772,15 +781,40 @@ describe("client 429 copy", () => {
     );
   });
 
-  it("still tells an anonymous caller to add a key, with the retry hint", async () => {
+  it("tells an anonymous per-minute caller the truth about keys, with the retry hint", async () => {
     await withStub(limited("7"), {}, async () => {
       await assert.rejects(client.get("/x"), (err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
-        assert.match(msg, /Add an API key for higher limits/);
+        assert.match(msg, /signing up will not lift it/);
+        assert.ok(!msg.includes("http"), msg); // no CTA link at all for a limit a key cannot lift
         assert.match(msg, /Retry after about 7s/);
         return true;
       });
     });
+  });
+
+  it("offers an anonymous caller with an unknown 429 ONE tagged key link, for the human", async () => {
+    // e.g. the anonymous browse cap (code too_many_requests) or an edge page. Cause is
+    // unknown from here, so the key is offered as a separate quota, not as a fix.
+    await withStub(
+      { status: 429, body: "<html>Too Many Requests</html>" },
+      {},
+      async () => {
+        await assert.rejects(client.get("/x"), (err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          const links = msg.match(/https:\/\/[^\s)]+/g) ?? [];
+          assert.strictEqual(links.length, 1, `exactly one link, got: ${msg}`);
+          const url = new URL(links[0]);
+          assert.strictEqual(url.origin, "https://www.scholarfeed.org");
+          assert.strictEqual(url.pathname, "/settings");
+          assert.strictEqual(url.searchParams.get("ref"), "mcpwall");
+          assert.strictEqual(url.searchParams.get("tab"), "api-keys");
+          assert.match(url.searchParams.get("s") ?? "", /^[0-9a-f]{8}$/);
+          assert.match(msg, /do not sign up on their behalf/);
+          return true;
+        });
+      },
+    );
   });
 
   it("ignores an unusable Retry-After instead of printing it", async () => {

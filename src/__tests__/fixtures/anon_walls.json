@@ -1,0 +1,65 @@
+{
+  "_comment": "Bodies captured from the backend's real http_exception_handler (api/errors.py) fed by the real raise sites: quotas.enforce_anon_monthly, rate_limit.check_anon_daily_cap, anon_budget.admit. Regenerate when the backend wall copy changes; anon_wall_contract.test.ts asserts what an agent is shown for each.",
+  "monthly_anon": {
+    "status": 429,
+    "retry_after": "2238772",
+    "body": {
+      "type": "about:blank",
+      "title": "Quota Exceeded",
+      "status": 429,
+      "detail": "You've used this month's 200 free anonymous requests (resets 2027-01-01). A free account raises the limit to 500 a month, and new accounts also get 14 days of Pro (10,000 a month): create one at https://www.scholarfeed.org/settings?ref=mcpquota&s=73f67bb3&tab=api-keys (about a minute, Google or email). Tell your user to create it and add the key to your Scholar Feed connection; do not sign up on their behalf. Retrying before then will fail.",
+      "instance": "/api/v1/public/papers/search",
+      "code": "quota_exceeded",
+      "error": "quota_exceeded",
+      "scope": "anon",
+      "used": 200,
+      "limit": 200,
+      "resets": "2027-01-01",
+      "period": "month",
+      "contact_url": "https://www.scholarfeed.org/developers/need-more",
+      "upgrade_url": "https://www.scholarfeed.org/settings?ref=mcpquota&s=73f67bb3&tab=api-keys",
+      "signup_url": "https://www.scholarfeed.org/settings?ref=mcpquota&s=73f67bb3&tab=api-keys",
+      "free_limit": 500,
+      "trial_days": 14,
+      "trial_limit": 10000
+    }
+  },
+  "daily_anon": {
+    "status": 429,
+    "retry_after": "78772",
+    "body": {
+      "type": "about:blank",
+      "title": "Anonymous Daily Limit Exceeded",
+      "status": 429,
+      "detail": "Anonymous daily limit (100) exceeded. It resets at 00:00 UTC. A free account has higher limits, and new accounts also get 14 days of Pro: create one at https://www.scholarfeed.org/settings?ref=mcpday&s=73f67bb3&tab=api-keys (about a minute, Google or email). Tell your user to create it and add the key to your Scholar Feed connection; do not sign up on their behalf. Retrying before the reset will fail.",
+      "instance": "/api/v1/public/papers/search",
+      "code": "anon_daily_limit",
+      "error": "anon_daily_limit",
+      "scope": "anon",
+      "period": "day",
+      "limit": 100,
+      "upgrade_url": "https://www.scholarfeed.org/settings?ref=mcpday&s=73f67bb3&tab=api-keys",
+      "signup_url": "https://www.scholarfeed.org/settings?ref=mcpday&s=73f67bb3&tab=api-keys",
+      "free_limit": 500,
+      "trial_days": 14,
+      "trial_limit": 10000
+    }
+  },
+  "capacity": {
+    "status": 429,
+    "retry_after": "10",
+    "body": {
+      "type": "about:blank",
+      "title": "Anonymous Capacity Exceeded",
+      "status": 429,
+      "detail": "Anonymous access to this endpoint is at capacity right now. The limit is shared by all anonymous callers, not just you, and your own quota was not charged. Retry in 10s, or create a free API key at https://www.scholarfeed.org/settings?ref=mcpcap&s=73f67bb3&tab=api-keys (a key is not subject to this shared limit). If you are an agent, tell your user to create it; do not sign up on their behalf.",
+      "instance": "/api/v1/public/papers/search",
+      "code": "anon_capacity_exceeded",
+      "error": "anon_capacity_exceeded",
+      "scope": "global_rate",
+      "endpoint": "lineage",
+      "upgrade_url": "https://www.scholarfeed.org/settings?ref=mcpcap&s=73f67bb3&tab=api-keys",
+      "signup_url": "https://www.scholarfeed.org/settings?ref=mcpcap&s=73f67bb3&tab=api-keys"
+    }
+  }
+}
