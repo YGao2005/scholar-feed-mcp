@@ -162,3 +162,22 @@ describe("worker entry — CORS for browser MCP hosts", () => {
     assert.equal(res.status, 405);
   });
 });
+
+describe("worker entry — 401 challenge", () => {
+  it("asks for the same scope as the Express server", async () => {
+    const res = await worker.fetch(
+      new Request(`https://${HOST}/mcp`, {
+        method: "POST",
+        headers: {
+          host: HOST,
+          "content-type": "application/json",
+          authorization: "Bearer not.a.jwt",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      }),
+      ENV,
+    );
+    assert.equal(res.status, 401);
+    assert.match(res.headers.get("www-authenticate") ?? "", /scope="email"/);
+  });
+});

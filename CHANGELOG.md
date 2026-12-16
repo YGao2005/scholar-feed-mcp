@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **Signing in through the remote connector failed with `unsupported scope: sf:read`.**
+  The protected-resource metadata and the 401 challenge advertised `sf:*` scopes that the
+  authorization server (Supabase Auth) does not accept. Both now ask for `email`.
+
 ## [3.21.1] - 2026-12-06
 
 ### Fixed

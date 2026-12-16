@@ -2,7 +2,7 @@
  * RFC 9728 OAuth 2.0 Protected Resource Metadata for the remote MCP server.
  *
  * Hosts that hit `/mcp` without (or with an invalid) token receive a
- * `401 + WWW-Authenticate: Bearer resource_metadata="<url>", scope="sf:read"`.
+ * `401 + WWW-Authenticate: Bearer resource_metadata="<url>", scope="email"`.
  * They then GET the protected-resource metadata document advertised in that
  * header to discover which Authorization Server(s) can mint a token for this
  * resource. We hand-roll the two `.well-known` routes (rather than mounting the
@@ -26,17 +26,14 @@ import type { OAuthProtectedResourceMetadata } from "@modelcontextprotocol/sdk/s
 const DEFAULT_RESOURCE_URI = "https://mcp.scholarfeed.org/mcp";
 
 /**
- * The OAuth scopes this resource understands. Minimal `sf:read` plus the
- * step-up scopes account tools will request. Advertised so hosts can request
- * them incrementally rather than at first consent (scope-inflation guard).
+ * The OAuth scopes hosts are told to request. Hosts copy these into the
+ * /authorize request, so every entry MUST be one the Authorization Server
+ * accepts. Ours is Supabase Auth, which only knows openid, profile, email,
+ * phone and offline_access and rejects anything else with "unsupported scope".
+ * `offline_access` is left out on purpose: clients that want a refresh token
+ * add it themselves. The token verifier does not enforce scopes.
  */
-export const SUPPORTED_SCOPES = [
-  "sf:read",
-  "sf:library",
-  "sf:collections",
-  "sf:watches",
-  "sf:pro",
-] as const;
+export const SUPPORTED_SCOPES = ["email"] as const;
 
 /** The two well-known paths we serve the protected-resource doc under. */
 export const PROTECTED_RESOURCE_PATH = "/.well-known/oauth-protected-resource";
@@ -78,25 +75,30 @@ export function protectedResourceMetadataUrl(): string {
 }
 
 /**
+ * The WWW-Authenticate value for a 401. Shared by the Express server and the
+ * Worker so the two cannot drift.
+ */
+export function bearerChallenge(): string {
+  return (
+    `Bearer resource_metadata="${protectedResourceMetadataUrl()}", ` +
+    `scope="${SUPPORTED_SCOPES.join(" ")}"`
+  );
+}
+
+/**
  * Emit an RFC 9728 / RFC 6750 `401 Unauthorized` with the WWW-Authenticate
  * challenge that points the host at the protected-resource metadata. This is
  * the single place the challenge header is constructed so every unauthenticated
  * path produces an identical, spec-correct value.
  *
  * Header form:
- *   WWW-Authenticate: Bearer resource_metadata="<url>", scope="sf:read"
- *
- * The `scope` advertises the minimum scope (`sf:read`); a host that needs a
- * step-up scope discovers it from the metadata document's `scopes_supported`.
+ *   WWW-Authenticate: Bearer resource_metadata="<url>", scope="email"
  */
 export function unauthorizedResponse(
   res: Response,
   message = "Authentication required: a valid OAuth bearer token is needed for this tool.",
 ): void {
-  const challenge =
-    `Bearer resource_metadata="${protectedResourceMetadataUrl()}", ` +
-    `scope="sf:read"`;
-  res.setHeader("WWW-Authenticate", challenge);
+  res.setHeader("WWW-Authenticate", bearerChallenge());
   res.status(401).json({
     jsonrpc: "2.0",
     error: { code: -32001, message },

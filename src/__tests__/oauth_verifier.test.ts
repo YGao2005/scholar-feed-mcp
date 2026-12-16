@@ -28,6 +28,7 @@ import {
   buildProtectedResourceMetadata,
   unauthorizedResponse,
   protectedResourceMetadataUrl,
+  bearerChallenge,
   SUPPORTED_SCOPES,
 } from "../http/oauth/metadata.js";
 import {
@@ -79,7 +80,7 @@ describe("ScholarFeedTokenVerifier (ES256/JWKS, mirrors backend auth.py)", () =>
       iss: ISSUER,
       email: "researcher@example.com",
       azp: "client-abc",
-      scope: "sf:read sf:library",
+      scope: "openid email",
       sf_tier: "pro",
     });
 
@@ -87,7 +88,7 @@ describe("ScholarFeedTokenVerifier (ES256/JWKS, mirrors backend auth.py)", () =>
 
     assert.strictEqual(auth.token, token);
     assert.strictEqual(auth.clientId, "client-abc");
-    assert.deepStrictEqual(auth.scopes, ["sf:read", "sf:library"]);
+    assert.deepStrictEqual(auth.scopes, ["openid", "email"]);
     assert.strictEqual(typeof auth.expiresAt, "number");
     assert.strictEqual(auth.extra?.sub, "user-123");
     assert.strictEqual(auth.extra?.email, "researcher@example.com");
@@ -301,13 +302,30 @@ describe("RFC 9728 protected-resource metadata", () => {
     assert.strictEqual(doc.resource, AUDIENCE);
     assert.deepStrictEqual(doc.scopes_supported, [...SUPPORTED_SCOPES]);
     assert.deepStrictEqual(doc.bearer_methods_supported, ["header"]);
-    assert.deepStrictEqual(SUPPORTED_SCOPES, [
-      "sf:read",
-      "sf:library",
-      "sf:collections",
-      "sf:watches",
-      "sf:pro",
-    ]);
+    assert.deepStrictEqual(SUPPORTED_SCOPES, ["email"]);
+  });
+
+  it("advertises only scopes the Authorization Server (Supabase Auth) accepts", () => {
+    // Hosts copy these into /authorize, and Supabase rejects anything outside
+    // this list with "unsupported scope", which blocks sign-in completely.
+    const supabaseScopes = [
+      "openid",
+      "profile",
+      "email",
+      "phone",
+      "offline_access",
+    ];
+    const challengeScope = /scope="([^"]*)"/.exec(bearerChallenge())?.[1];
+    assert.ok(challengeScope, "challenge must carry a scope parameter");
+    const advertised = [
+      ...(buildProtectedResourceMetadata().scopes_supported ?? []),
+      ...challengeScope.split(" "),
+    ];
+    for (const scope of advertised) {
+      assert.ok(supabaseScopes.includes(scope), `unsupported scope: ${scope}`);
+    }
+    // Clients add offline_access themselves.
+    assert.ok(!advertised.includes("offline_access"));
   });
 });
 
@@ -317,7 +335,7 @@ describe("UnconfiguredCredentialResolver", () => {
     const fakeAuth: AuthInfo = {
       token: "tok",
       clientId: "c",
-      scopes: ["sf:read"],
+      scopes: ["email"],
       extra: { sub: "user-1" },
     };
     await assert.rejects(
@@ -406,7 +424,7 @@ describe("server-http OAuth wiring (createApp, over the wire)", () => {
     };
     assert.strictEqual(doc.resource, AUDIENCE);
     assert.deepStrictEqual(doc.bearer_methods_supported, ["header"]);
-    assert.ok(doc.scopes_supported.includes("sf:read"));
+    assert.deepStrictEqual(doc.scopes_supported, ["email"]);
   });
 
   it("also serves metadata at the /mcp-suffixed well-known path", async () => {
@@ -425,14 +443,14 @@ describe("server-http OAuth wiring (createApp, over the wire)", () => {
     assert.ok(wwwAuth, "WWW-Authenticate header must be present on 401");
     assert.match(wwwAuth, /^Bearer /);
     assert.match(wwwAuth, /resource_metadata="/);
-    assert.match(wwwAuth, /scope="sf:read"/);
+    assert.match(wwwAuth, /scope="email"/);
   });
 
   it("returns 501 for a VALID JWT (verified, but backend credential model pending #8)", async () => {
     const token = await signEs256(privateKey, {
       sub: "user-1",
       aud: AUDIENCE,
-      scope: "sf:read sf:library",
+      scope: "openid email",
     });
     const { status, text } = await postMcp(
       `Bearer ${token}`,
@@ -507,7 +525,7 @@ describe("unauthorizedResponse()", () => {
       ),
       `challenge must carry resource_metadata: ${challenge}`,
     );
-    assert.match(challenge, /scope="sf:read"/);
+    assert.match(challenge, /scope="email"/);
     const body = jsonBody as { error?: { code?: number } };
     assert.strictEqual(body.error?.code, -32001);
   });
