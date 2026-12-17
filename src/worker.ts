@@ -47,7 +47,7 @@ import { runWithCreds } from "./http/credentials.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
   buildProtectedResourceMetadata,
-  protectedResourceMetadataUrl,
+  bearerChallenge,
   PROTECTED_RESOURCE_PATH,
   PROTECTED_RESOURCE_PATH_MCP,
 } from "./http/oauth/metadata.js";
@@ -229,14 +229,11 @@ function jsonRpcError(
  * emitted as a Web `Response` (the Express version writes to res).
  */
 function unauthorizedResponse(): Response {
-  const challenge =
-    `Bearer resource_metadata="${protectedResourceMetadataUrl()}", ` +
-    `scope="sf:read"`;
   return jsonRpcError(
     401,
     -32001,
     "Authentication required: a valid OAuth bearer token is needed for this tool.",
-    { "WWW-Authenticate": challenge },
+    { "WWW-Authenticate": bearerChallenge() },
   );
 }
 

@@ -33,7 +33,7 @@ function authFor(sub = SUB, email = "u@example.com"): AuthInfo {
   return {
     token: "eyJ.fake.jwt",
     clientId: "claude",
-    scopes: ["sf:read"],
+    scopes: ["email"],
     expiresAt: Math.floor(Date.now() / 1000) + 3600,
     extra: { sub, email },
   } as AuthInfo;
