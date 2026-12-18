@@ -18,7 +18,6 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import { client, httpStatusOf } from "../../client.js";
 import { fencedV4 } from "../_affordances.js";
 import {
@@ -35,6 +34,8 @@ import {
   normalizeArgs,
   resolveEnum,
   textResult,
+  S,
+  N,
 } from "./_common.js";
 
 export const READ_SPEC: ArgSpec = {
@@ -93,28 +94,17 @@ export function register(server: McpServer): void {
       inputSchema: looseInput({
         // Declared optional so an alias (paper_id, arxiv_id) is not rejected by the SDK first; the
         // handler errors when none is given.
-        id: z
-          .string()
-          .optional()
-          .describe("Required. arXiv id, e.g. 1706.03762."),
-        section: z
-          .string()
-          .optional()
-          .describe(
-            'Section path ("3.2"), kind (method), or heading words ("experiments").',
-          ),
-        table: z
-          .string()
-          .optional()
-          .describe("Table ref from the outline, e.g. T1."),
-        offset: z
-          .number()
-          .optional()
-          .describe("Character offset into the section, from next_offset."),
-        max_chars: z
-          .number()
-          .optional()
-          .describe(`Chunk size, default ${DEFAULT_CHARS}, max ${MAX_CHARS}.`),
+        id: S().describe("Required. arXiv id, e.g. 1706.03762."),
+        section: S().describe(
+          'Section path ("3.2"), kind (method), or heading words ("experiments").',
+        ),
+        table: S().describe("Table ref from the outline, e.g. T1."),
+        offset: N().describe(
+          "Character offset into the section, from next_offset.",
+        ),
+        max_chars: N().describe(
+          `Chunk size, default ${DEFAULT_CHARS}, max ${MAX_CHARS}.`,
+        ),
       }),
     },
     async (raw) => {
@@ -132,13 +122,14 @@ export function register(server: McpServer): void {
 
 // -------------------------------------------------------------------------------------------
 
-/** "Section 3.2", "§3.2", "3.2." -> "3.2". Backend paths are "3", "3.2", or "n7" when the paper does not number. */
+/** "Section 3.2", "§3.2", "3.2." -> "3.2". Backend paths are "3", "3.2", "A.1", or "n7" when the paper does not number. */
 function asPath(s: string): string | undefined {
   const t = s
     .trim()
     .replace(/^(?:section|sec\.?|§)\s*/i, "")
     .replace(/\.$/, "");
-  return /^n?\d+(?:\.\d+)*$/i.test(t) ? t : undefined;
+  // "3", "3.2", "n7" (unnumbered paper), and appendix paths "A", "B.2".
+  return /^(?:[nN]?\d+|[A-Z])(?:\.\d+)*$/.test(t) ? t : undefined;
 }
 
 function asKind(s: string): Kind | undefined {
@@ -181,10 +172,23 @@ async function runRead(a: Args) {
       const res = await client.get<unknown>(
         `${base}/table/${encodeURIComponent(table)}`,
       );
-      return textResult(fencedV4(res, "read"));
+      const rec = asRecord(res);
+      return textResult(
+        fencedV4(
+          rec.truncated === true
+            ? {
+                ...rec,
+                more: `table cut at ${String(rec.rows ?? "?")} of ${String(rec.total_rows ?? "?")} rows and there is no handle for the rest: read the section that contains it (read({id:"${id}"}) lists each table's section_path)`,
+              }
+            : rec,
+          "read",
+        ),
+      );
     } catch (error) {
-      if (httpStatusOf(error) === 404 && !namesMissingPart(error)) {
-        return await tableFallback(id, table, error);
+      if (httpStatusOf(error) === 404) {
+        const stored = await storedOutline(id);
+        if (stored === null) return await tableFallback(id, table, error);
+        throw withListing(error, "tables", tableRefs(stored));
       }
       throw error;
     }
@@ -195,9 +199,8 @@ async function runRead(a: Args) {
       const res = await client.get<unknown>(`${base}/outline`);
       return textResult(fencedV4(withReadHint(asRecord(res), id), "read"));
     } catch (error) {
-      if (httpStatusOf(error) === 404 && !namesMissingPart(error)) {
-        return await outlineFallback(id, error);
-      }
+      // The outline route 404s only for a paper with no stored page: always fall back.
+      if (httpStatusOf(error) === 404) return await outlineFallback(id, error);
       throw error;
     }
   }
@@ -230,26 +233,75 @@ async function runRead(a: Args) {
     return textResult(fencedV4(out, "read"));
   } catch (error) {
     if (error instanceof HeadingNotFound) throw new ArgError(error.message);
-    if (httpStatusOf(error) === 404 && !namesMissingPart(error)) {
-      return await sectionFallback(
-        id,
-        section,
-        kind,
-        offset,
-        maxChars ?? DEFAULT_CHARS,
-        error,
-      );
+    if (httpStatusOf(error) === 404) {
+      // Is the paper stored? The outline decides, not the wording of an error: if it exists the
+      // 404 was about THIS section, and the answer is the list of real headings, not the whole paper.
+      const stored = await storedOutline(id);
+      if (stored === null) {
+        return await sectionFallback(
+          id,
+          section,
+          kind,
+          offset,
+          maxChars ?? DEFAULT_CHARS,
+          error,
+        );
+      }
+      throw withListing(error, "headings", headingList(stored));
     }
     throw error;
   }
 }
 
-/** A 404 about a missing section/table of a stored paper, as opposed to "this paper is not stored". */
-function namesMissingPart(error: unknown): boolean {
-  const msg = error instanceof Error ? error.message : "";
-  return /\b(section|heading|table|path|kind)\b[^\n]{0,60}\b(not found|no such|unknown|does not exist|invalid)\b/i.test(
-    msg,
+/**
+ * The outline of a stored paper, or null when the paper has no stored page (outline 404). Any other
+ * failure is rethrown: a rate limit or a 500 says nothing about whether the page exists.
+ */
+async function storedOutline(
+  id: string,
+): Promise<Record<string, unknown> | null> {
+  try {
+    return asRecord(
+      await client.get<unknown>(
+        `/public/papers/${encodeURIComponent(id)}/outline`,
+      ),
+    );
+  } catch (error) {
+    if (httpStatusOf(error) === 404) return null;
+    throw error;
+  }
+}
+
+function headingList(outline: Record<string, unknown>): string {
+  const sections = (
+    Array.isArray(outline.sections) ? outline.sections : []
+  ).map(asRecord);
+  const shown = sections
+    .slice(0, 30)
+    .map((s) => `${String(s.path)} ${String(s.heading)}`);
+  return (
+    shown.join("; ") +
+    (sections.length > 30
+      ? `; ... ${sections.length - 30} more (read({id}) lists them all)`
+      : "")
   );
+}
+
+function tableRefs(outline: Record<string, unknown>): string {
+  const tables = (Array.isArray(outline.tables) ? outline.tables : []).map(
+    asRecord,
+  );
+  return tables.length > 0
+    ? tables.map((t) => String(t.ref)).join(", ")
+    : "(none listed)";
+}
+
+/** The original backend error, plus what the paper really has, so the agent can correct the call. */
+function withListing(error: unknown, what: string, listing: string): Error {
+  const msg = error instanceof Error ? error.message : String(error);
+  return new Error(`${msg} This paper is stored; its ${what}: ${listing}.`, {
+    cause: error,
+  });
 }
 
 function withReadHint(
@@ -291,12 +343,8 @@ async function resolveHeading(id: string, words: string): Promise<string> {
     .sort((x, y) => x.rank - y.rank);
   if (scored.length > 0 && typeof scored[0].s.path === "string")
     return scored[0].s.path;
-  const listing = sections
-    .slice(0, 30)
-    .map((s) => `${String(s.path)} ${String(s.heading)}`)
-    .join("; ");
   throw new HeadingNotFound(
-    `no heading matches ${JSON.stringify(words)}. Headings: ${listing}${sections.length > 30 ? `; ... ${sections.length - 30} more (read({id}) lists them all)` : ""}.`,
+    `no heading matches ${JSON.stringify(words)}. Headings: ${headingList(outline)}.`,
   );
 }
 

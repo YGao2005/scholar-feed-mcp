@@ -20,7 +20,6 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import { client } from "../../client.js";
 import { fencedV4 } from "../_affordances.js";
 import {
@@ -47,6 +46,10 @@ import {
   statusResult,
   textResult,
   unversion,
+  S,
+  N,
+  B,
+  ANY,
 } from "./_common.js";
 
 export const SEARCH_SPEC: ArgSpec = {
@@ -184,75 +187,42 @@ export function register(server: McpServer): void {
       description: DESCRIPTION,
       annotations: { readOnlyHint: true, destructiveHint: false },
       inputSchema: looseInput({
-        q: z
-          .string()
-          .optional()
-          .describe(
-            "Topic keywords (semantic). Needed unless rank is trending/recent/citations (then it browses the first 200 results).",
-          ),
-        ids: z
-          .union([z.string(), z.array(z.string())])
-          .optional()
-          .describe(
-            "arXiv ids to fetch, max 50. Bare ids; versions and URLs are normalised.",
-          ),
-        from_paper: z
-          .string()
-          .optional()
-          .describe("Anchor arXiv id for relation."),
-        relation: z
-          .string()
-          .optional()
-          .describe(
-            "similar | references | citers | foundations. Default similar. cited_by=citers; citing/cites/refs=references.",
-          ),
-        rank: z
-          .string()
-          .optional()
-          .describe(
-            "relevance | citations | recent | trending (trending: q searches only).",
-          ),
-        year_min: z.number().optional().describe("Earliest publication year."),
-        year_max: z.number().optional().describe("Latest publication year."),
-        category: z.string().optional().describe("arXiv category, e.g. cs.LG."),
-        has_code: z
-          .boolean()
-          .optional()
-          .describe("Only papers with a code link."),
-        author: z
-          .string()
-          .optional()
-          .describe(
-            "Author name or numeric author id. Alone: their top 10 papers. With q: q results by that author (scans the first 50 hits).",
-          ),
-        exclude_ids: z
-          .union([z.string(), z.array(z.string())])
-          .optional()
-          .describe(
-            "Ids to leave out. How to page a citer/reference list: pass the ids already seen.",
-          ),
-        limit: z
-          .number()
-          .optional()
-          .describe("Papers per call, 1-50, default 10 (foundations: 5-40)."),
-        page: z
-          .number()
-          .optional()
-          .describe("1-based page for q and similar searches."),
-        cursor: z
-          .string()
-          .optional()
-          .describe("next_cursor from the previous reply, when it gave one."),
-        view: z
-          .string()
-          .optional()
-          .describe(
-            "card (default) | abstract | full (adds abstract, significance, links) | bibtex (ids only).",
-          ),
-        scope: z
-          .string()
-          .optional()
-          .describe("foundations only: narrow | field (default) | broad."),
+        q: S().describe(
+          "Topic keywords (semantic). Needed unless rank is trending/recent/citations (then it browses the first 200 results).",
+        ),
+        ids: ANY().describe(
+          "arXiv ids to fetch, max 50. Bare ids; versions and URLs are normalised.",
+        ),
+        from_paper: S().describe("Anchor arXiv id for relation."),
+        relation: S().describe(
+          "similar | references | citers | foundations. Default similar. cited_by=citers; citing/cites/refs=references.",
+        ),
+        rank: S().describe(
+          "relevance | citations | recent | trending (trending: q searches only).",
+        ),
+        year_min: N().describe("Earliest publication year."),
+        year_max: N().describe("Latest publication year."),
+        category: S().describe("arXiv category, e.g. cs.LG."),
+        has_code: B().describe("Only papers with a code link."),
+        author: S().describe(
+          "Author name or numeric author id. Alone: their top 10 papers. With q: q results by that author (scans the first 50 hits).",
+        ),
+        exclude_ids: ANY().describe(
+          "Ids to leave out. How to page a citer/reference list: pass the ids already seen.",
+        ),
+        limit: N().describe(
+          "Papers per call, 1-50, default 10 (foundations: 5-40).",
+        ),
+        page: N().describe("1-based page for q and similar searches."),
+        cursor: S().describe(
+          "next_cursor from the previous reply, when it gave one.",
+        ),
+        view: S().describe(
+          "card (default) | abstract | full (adds abstract, significance, links) | bibtex (ids only).",
+        ),
+        scope: S().describe(
+          "foundations only: narrow | field (default) | broad.",
+        ),
       }),
     },
     async (raw) => {
@@ -440,6 +410,14 @@ interface ReplyOpts {
   filteredOut?: number;
   /** Set when the endpoint has no paging at all: exclude_ids is the only way to the rest. */
   excludePaging?: boolean;
+  /**
+   * With excludePaging: how many papers the BACKEND returned (before any client-side filter) and
+   * every id it returned plus the caller's exclude_ids. "More" is decided on the backend count,
+   * because a filter that removed most of a full batch must not read as "that was everything", and
+   * the ids to exclude must include the filtered-out ones or the next call returns them again.
+   */
+  rawCount?: number;
+  seenIds?: string[];
   extraNote?: string;
   papers?: unknown[];
 }
@@ -462,8 +440,14 @@ function papersReply(res: unknown, c: Common, o: ReplyOpts) {
   if (nextCursor !== undefined) {
     more = `pass cursor=${JSON.stringify(nextCursor)} for the next ${c.limit}`;
   } else if (o.excludePaging) {
-    if (shown >= c.limit) {
-      more = `this list has no paging: pass exclude_ids=[the ${shown} ids above] for the next ${c.limit} (max 50 per call), or narrow with rank, year_min, category`;
+    const raw = o.rawCount ?? shown;
+    const seen = o.seenIds ?? [];
+    if (raw >= c.limit && (total === undefined || seen.length < total)) {
+      more = `this list has no paging: pass exclude_ids=${JSON.stringify(seen)} for the next ${c.limit} (max 50 per call)${
+        o.filteredOut
+          ? `; your year/category/code filters are applied to each batch, so a batch can come back thinner than ${c.limit}`
+          : ""
+      }, or narrow with rank, year_min, category`;
     }
   } else if (
     o.page !== undefined &&
@@ -665,6 +649,15 @@ async function walkGraph(
     kind: "graph",
     mode: rel,
     excludePaging: true,
+    rawCount: all.length,
+    seenIds: [
+      ...new Set([
+        ...c.exclude,
+        ...all
+          .map((p) => unversion(asRecord(p).arxiv_id))
+          .filter((x): x is string => typeof x === "string"),
+      ]),
+    ],
     filteredOut: all.length - kept.length,
     papers: kept,
     ignored: ignoredParams(a, [

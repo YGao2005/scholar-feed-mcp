@@ -23,7 +23,6 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import { client } from "../../client.js";
 import { savedState, type ToggleResult } from "../library.js";
 import {
@@ -49,6 +48,10 @@ import {
   resolveEnum,
   shapePaper,
   statusResult,
+  S,
+  N,
+  ANY,
+  OBJ,
 } from "./_common.js";
 
 export const NOTEBOOK_SPEC: ArgSpec = {
@@ -151,59 +154,29 @@ export function register(server: McpServer): void {
       },
       inputSchema: looseInput({
         // Optional in the schema so a client that sends the action under an alias is not rejected by the SDK.
-        action: z
-          .string()
-          .optional()
-          .describe(
-            "Required. save | unsave | like | note | collect | uncollect | list | watch | unwatch | preview | check",
-          ),
-        id: z.string().optional().describe("arXiv id."),
-        ids: z
-          .union([z.string(), z.array(z.string())])
-          .optional()
-          .describe("Several arXiv ids, max 20."),
-        collection: z
-          .string()
-          .optional()
-          .describe(
-            "Collection name or UUID. For watch: watch the neighbourhood of this collection.",
-          ),
-        name: z.string().optional().describe("Watch name (or UUID)."),
-        text: z
-          .string()
-          .optional()
-          .describe("note: your verdict, max 5000 chars."),
-        what: z
-          .string()
-          .optional()
-          .describe("list: library (default) | collections | watches."),
-        q: z.string().optional().describe("watch: topic seed."),
-        from_paper: z
-          .string()
-          .optional()
-          .describe("watch: arXiv id to follow neighbours of."),
-        criteria: z
-          .record(z.string(), z.unknown())
-          .optional()
-          .describe(
-            "watch/preview: ANDed filter. Keys: collections{ids,relation}, authors{names}, categories[], text{query}, has_code, min_novelty, similar{to,min_score}, rank, min_impact_pct.",
-          ),
-        novelty_min: z
-          .number()
-          .optional()
-          .describe("watch: novelty floor 0-1, default 0.5."),
-        recency_days: z
-          .number()
-          .optional()
-          .describe("watch/preview: look-back days, 1-60."),
-        new_name: z.string().optional().describe("watch: rename."),
-        limit: z
-          .number()
-          .optional()
-          .describe(
-            "list/check: max items (list default 50, check 20; max 100).",
-          ),
-        page: z.number().optional().describe("list library: 1-based page."),
+        action: S().describe(
+          "Required. save | unsave | like | note | collect | uncollect | list | watch | unwatch | preview | check",
+        ),
+        id: S().describe("arXiv id."),
+        ids: ANY().describe("Several arXiv ids, max 20."),
+        collection: S().describe(
+          "Collection name or UUID. For watch: watch the neighbourhood of this collection.",
+        ),
+        name: S().describe("Watch name (or UUID)."),
+        text: S().describe("note: your verdict, max 5000 chars."),
+        what: S().describe("list: library (default) | collections | watches."),
+        q: S().describe("watch: topic seed."),
+        from_paper: S().describe("watch: arXiv id to follow neighbours of."),
+        criteria: OBJ().describe(
+          "watch/preview: ANDed filter. Keys: collections{ids,relation}, authors{names}, categories[], text{query}, has_code, min_novelty, similar{to,min_score}, rank, min_impact_pct.",
+        ),
+        novelty_min: N().describe("watch: novelty floor 0-1, default 0.5."),
+        recency_days: N().describe("watch/preview: look-back days, 1-60."),
+        new_name: S().describe("watch: rename."),
+        limit: N().describe(
+          "list/check: max items (list default 50, check 20; max 100).",
+        ),
+        page: N().describe("list library: 1-based page."),
       }),
     },
     async (raw) => {

@@ -15,7 +15,6 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import { client } from "../../client.js";
 import {
   type Args,
@@ -30,6 +29,9 @@ import {
   normalizeArgs,
   statusResult,
   stringList,
+  S,
+  N,
+  ANY,
 } from "./_common.js";
 
 export const QUERY_SPEC: ArgSpec = {
@@ -87,30 +89,17 @@ export function register(server: McpServer): void {
       description: DESCRIPTION,
       annotations: { readOnlyHint: true, destructiveHint: false },
       inputSchema: looseInput({
-        from: z.string().optional().describe("Entity, default papers."),
-        where: z
-          .array(z.unknown())
-          .optional()
-          .describe(
-            "Filters, ANDed: [{field, op, value}]. Ops are listed by query({}).",
-          ),
-        group_by: z
-          .array(z.string())
-          .optional()
-          .describe("Up to 2 of the group fields in the schema."),
-        agg: z
-          .array(z.unknown())
-          .optional()
-          .describe("[{fn: count|avg|min|max|sum|count_distinct, field?}]."),
-        order_by: z
-          .array(z.unknown())
-          .optional()
-          .describe("[{field, dir: asc|desc}]."),
-        select: z
-          .array(z.string())
-          .optional()
-          .describe("Columns to return (when not aggregating)."),
-        limit: z.number().optional().describe("Rows, 1-200."),
+        from: S().describe("Entity, default papers."),
+        where: ANY().describe(
+          "Filters, ANDed: [{field, op, value}]. Ops are listed by query({}).",
+        ),
+        group_by: ANY().describe("Up to 2 of the group fields in the schema."),
+        agg: ANY().describe(
+          "[{fn: count|avg|min|max|sum|count_distinct, field?}].",
+        ),
+        order_by: ANY().describe("[{field, dir: asc|desc}]."),
+        select: ANY().describe("Columns to return (when not aggregating)."),
+        limit: N().describe("Rows, 1-200."),
       }),
     },
     async (raw) => {

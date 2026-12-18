@@ -129,13 +129,74 @@ describe("strict parameters", () => {
 
   it("treats null as absent (some clients send null for unset)", async () => {
     const be = withBackend();
+    // Declared params AND alias keys, as a client that serialises "unset" as null would send them.
     const out = await call(conn, "search", {
       q: "x",
+      ids: null,
+      from_paper: null,
+      relation: null,
+      rank: null,
+      year_min: null,
+      has_code: null,
+      exclude_ids: null,
+      limit: null,
+      view: null,
       paper_id: null,
       anchor: null,
     });
     assert.equal(out.isError, false, out.text);
+    assert.equal(out.protocolError, false);
     assert.ok(find(be.calls, /^GET \/public\/papers\/search$/));
+    for (const [tool, args] of [
+      ["read", { id: "1706.03762", section: null, table: null, offset: null }],
+      ["query", { where: null, agg: null, limit: null }],
+      ["prior_art", { idea: "x", k: null, before: null, exclude_ids: null }],
+      [
+        "notebook",
+        { action: "list", what: null, id: null, ids: null, criteria: null },
+      ],
+    ] as const) {
+      const res = await call(conn, tool, args);
+      assert.equal(res.protocolError, false, `${tool}: ${res.text}`);
+    }
+    done();
+  });
+
+  it("params the handler normalises are not narrowly typed: the SDK must not reject them first", async () => {
+    // Each of these is a shape the handler accepts. Typed as arrays/strings in the schema they
+    // would be a -32602 protocol error before the handler ran.
+    const be = withBackend({
+      "POST /interactions/boost": () => ({ json: {} }),
+    });
+    for (const [tool, args] of [
+      [
+        "query",
+        {
+          where: { year: 2020 },
+          agg: "count",
+          order_by: "-year",
+          group_by: "year",
+          select: "title",
+        },
+      ],
+      ["search", { ids: "2401.00001" }],
+      ["search", { q: "x", exclude_ids: "2401.00001,2401.00002", limit: "5" }],
+      ["prior_art", { idea: "x", exclude_ids: "2401.00001", k: "4" }],
+      ["notebook", { action: "like", ids: "2401.00001" }],
+    ] as const) {
+      const res = await call(conn, tool, args);
+      assert.equal(
+        res.protocolError,
+        false,
+        `${tool} ${JSON.stringify(args)}: ${res.text}`,
+      );
+      assert.equal(
+        res.isError,
+        false,
+        `${tool} ${JSON.stringify(args)}: ${res.text}`,
+      );
+    }
+    assert.ok(be.calls.length >= 5);
     done();
   });
 
@@ -649,7 +710,10 @@ describe("search: paging says what is cut and how to get the rest", () => {
     });
     const reply = fencedJson(out.text);
     assert.equal(reply.total, 5000);
-    assert.match(String(reply.more), /exclude_ids=\[the 2 ids above\]/);
+    assert.match(
+      String(reply.more),
+      /exclude_ids=\["2401\.00001","2401\.00002"\]/,
+    );
     const paged = await call(conn, "search", {
       from_paper: "1706.03762",
       relation: "citers",
@@ -700,6 +764,56 @@ describe("search: paging says what is cut and how to get the rest", () => {
     };
     assert.equal(reply.shown, 1);
     assert.equal(reply.filtered_out, 2);
+    done();
+  });
+
+  it("a filter that removes most of a full batch still says there is more, with ids you can paste", async () => {
+    const batch = Array.from({ length: 10 }, (_, i) =>
+      PAPER(`2001.0000${i}`, { year: i === 0 ? 2024 : 2019 }),
+    );
+    const be = withBackend({}, [
+      [/citations$/, () => ({ json: { papers: batch, total: 5000 } })],
+    ]);
+    const out = await call(conn, "search", {
+      from_paper: "1706.03762",
+      relation: "citers",
+      limit: 10,
+      year_min: 2023,
+      exclude_ids: ["1901.00001"],
+    });
+    const reply = fencedJson(out.text) as {
+      shown: number;
+      filtered_out: number;
+      more: string;
+    };
+    assert.equal(reply.shown, 1);
+    assert.equal(reply.filtered_out, 9);
+    assert.ok(
+      reply.more,
+      "9 of 10 were filtered, but the backend returned a FULL batch: there is more",
+    );
+    const listed = JSON.parse(
+      /exclude_ids=(\[[^\]]*\])/.exec(reply.more)![1],
+    ) as string[];
+    assert.equal(
+      listed.length,
+      11,
+      "the 10 returned (kept AND filtered out) plus the caller's own exclusion",
+    );
+    assert.ok(listed.includes("2001.00005") && listed.includes("1901.00001"));
+    assert.match(reply.more, /filters are applied to each batch/);
+    // and feeding that list back is exactly the next request
+    await call(conn, "search", {
+      from_paper: "1706.03762",
+      relation: "citers",
+      limit: 10,
+      year_min: 2023,
+      exclude_ids: listed,
+    });
+    assert.equal(
+      find(be.calls.slice(1), /citations$/)!.query.get("exclude_ids"),
+      listed.join(","),
+    );
     done();
   });
 
@@ -1161,17 +1275,90 @@ describe("read", () => {
     done();
   });
 
-  it("a 404 about a missing SECTION of a stored paper is reported, not papered over with the whole paper", async () => {
+  it("a 404 for a section of a STORED paper is reported with the real headings, whatever the detail says", async () => {
+    const outline: Route = () => ({
+      json: {
+        sections: [
+          { path: "1", heading: "Introduction" },
+          { path: "A", heading: "Proofs" },
+        ],
+        tables: [{ ref: "T1" }, { ref: "T2" }],
+      },
+    });
+    for (const detail of [
+      "Section path 9.9 not found.",
+      "No heading with path 9.9",
+      "nope",
+    ]) {
+      const be = withBackend({
+        "GET /public/papers/1706.03762/outline": outline,
+        "GET /public/papers/1706.03762/section": () => ({
+          status: 404,
+          json: { code: "not_found", detail },
+        }),
+        "GET /public/papers/1706.03762/table/T9": () => ({
+          status: 404,
+          json: { code: "not_found", detail },
+        }),
+      });
+      const out = await call(conn, "read", {
+        id: "1706.03762",
+        section: "9.9",
+      });
+      assert.equal(out.isError, true, detail);
+      assert.match(out.text, new RegExp(detail.replace(/[.]/g, "\\.")));
+      assert.match(
+        out.text,
+        /This paper is stored; its headings: 1 Introduction; A Proofs/,
+      );
+      assert.ok(!find(be.calls, /fulltext/), `${detail}: must not fall back`);
+      const t = await call(conn, "read", { id: "1706.03762", table: "T9" });
+      assert.match(t.text, /its tables: T1, T2/);
+      assert.ok(!find(be.calls, /fulltext/));
+      done();
+    }
+  });
+
+  it("appendix paths (A, B.2) go to the backend as paths, not as heading words", async () => {
     const be = withBackend({
-      "GET /public/papers/1706.03762/section": () => ({
-        status: 404,
-        json: { code: "not_found", detail: "Section path 9.9 not found." },
+      "GET /public/papers/1706.03762/section": section(),
+    });
+    await call(conn, "read", { id: "1706.03762", section: "A" });
+    await call(conn, "read", { id: "1706.03762", section: "B.2" });
+    await call(conn, "read", { id: "1706.03762", section: "abstract" });
+    assert.deepStrictEqual(
+      be.calls.map((c) => [
+        c.path.split("/").pop(),
+        c.query.get("path"),
+        c.query.get("kind"),
+      ]),
+      [
+        ["section", "A", null],
+        ["section", "B.2", null],
+        ["section", null, "abstract"],
+      ],
+      "no outline lookup, no heading-word guess",
+    );
+    done();
+  });
+
+  it("a truncated table says it was cut and where the rest is", async () => {
+    withBackend({
+      "GET /public/papers/1706.03762/table/T1": () => ({
+        json: {
+          ref: "T1",
+          markdown: "|a|",
+          rows: 50,
+          total_rows: 400,
+          truncated: true,
+        },
       }),
     });
-    const out = await call(conn, "read", { id: "1706.03762", section: "9.9" });
-    assert.equal(out.isError, true);
-    assert.match(out.text, /Section path 9\.9 not found/);
-    assert.ok(!find(be.calls, /fulltext/), "must not fall back");
+    const out = await call(conn, "read", { id: "1706.03762", table: "T1" });
+    assert.match(
+      String(fencedJson(out.text).more),
+      /table cut at 50 of 400 rows.*section_path/,
+    );
     done();
   });
 
@@ -1293,6 +1480,18 @@ describe("query", () => {
   it("guessed shapes are normalised: filter map, 'avg(x)', 'x desc', operator words, aliases", async () => {
     const be = withBackend();
     await call(conn, "query", {
+      where: {
+        year: { ">=": 2020 },
+        category: "cs.LG",
+        venue: ["ICLR", "NeurIPS"],
+      },
+      agg: ["count", "avg(citation_count)"],
+      order_by: ["-year", "citation_count asc"],
+      group_by: "year",
+      select: "title",
+      from: "papers",
+    });
+    const again = await call(conn, "query", {
       filter: {
         year: { ">=": 2020 },
         category: "cs.LG",
@@ -1304,6 +1503,12 @@ describe("query", () => {
       columns: ["title"],
       entity: "papers",
     });
+    assert.equal(again.protocolError, false);
+    assert.deepStrictEqual(
+      be.calls[1].body,
+      be.calls[0].body,
+      "alias keys give the same request",
+    );
     assert.deepStrictEqual(be.calls[0].body, {
       from: "papers",
       where: [
@@ -1322,7 +1527,7 @@ describe("query", () => {
     await call(conn, "query", {
       where: [{ name: "year", operator: "gte", val: 2020 }],
     });
-    assert.deepStrictEqual(be.calls[1].body.where, [
+    assert.deepStrictEqual(be.calls[2].body.where, [
       { field: "year", op: ">=", value: 2020 },
     ]);
     done();

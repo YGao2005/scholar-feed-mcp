@@ -30,6 +30,22 @@ export interface ToolResult {
   isError?: boolean;
 }
 
+/**
+ * Declared parameter types for the v4 input schemas. EVERY param is nullish: some clients send
+ * null for "not set", and the SDK validates declared keys against their zod type before the
+ * handler runs, so a bare `.optional()` turns that null into a protocol error.
+ *
+ * Params the handler itself normalises (a string OR a list, a list OR a {field: value} map, a
+ * number OR a numeric string) are `ANY()`/`N()`: typing them narrowly would reject the very shapes
+ * the normaliser exists to accept, as a -32602 the agent cannot act on. The description says what
+ * is expected; the handler enforces it with a message that names the parameter.
+ */
+export const S = () => z.string().nullish();
+export const N = () => z.coerce.number().nullish();
+export const B = () => z.boolean().nullish();
+export const ANY = () => z.unknown().optional();
+export const OBJ = () => z.record(z.string(), z.unknown()).nullish();
+
 /** A loose input object: the declared shape, plus unknown keys kept (not stripped) for the pre-check. */
 export function looseInput<T extends z.ZodRawShape>(shape: T) {
   return z.looseObject(shape);

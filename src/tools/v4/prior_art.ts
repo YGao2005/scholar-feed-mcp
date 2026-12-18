@@ -12,7 +12,6 @@
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { z } from "zod";
 import { client } from "../../client.js";
 import { fencedV4 } from "../_affordances.js";
 import {
@@ -29,6 +28,9 @@ import {
   looseInput,
   normalizeArgs,
   unversion,
+  S,
+  N,
+  ANY,
 } from "./_common.js";
 import { textResult } from "./_common.js";
 
@@ -66,26 +68,14 @@ export function register(server: McpServer): void {
       annotations: { readOnlyHint: true, destructiveHint: false },
       inputSchema: looseInput({
         // Optional in the schema so aliases (q, query, description) get through the SDK; required in the handler.
-        idea: z
-          .string()
-          .optional()
-          .describe("Required. The idea or claim, in a few sentences."),
-        k: z
-          .number()
-          .optional()
-          .describe(`Matches to return, default 10, max ${MAX_K}.`),
-        before: z
-          .string()
-          .optional()
-          .describe(
-            "Only papers published before this date (YYYY-MM-DD) or year.",
-          ),
-        exclude_ids: z
-          .union([z.string(), z.array(z.string())])
-          .optional()
-          .describe(
-            "arXiv ids to leave out, e.g. the paper that prompted the idea.",
-          ),
+        idea: S().describe("Required. The idea or claim, in a few sentences."),
+        k: N().describe(`Matches to return, default 10, max ${MAX_K}.`),
+        before: S().describe(
+          "Only papers published before this date (YYYY-MM-DD) or year.",
+        ),
+        exclude_ids: ANY().describe(
+          "arXiv ids to leave out, e.g. the paper that prompted the idea.",
+        ),
       }),
     },
     async (raw) => {
