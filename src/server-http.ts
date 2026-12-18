@@ -25,7 +25,7 @@ import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/p
 import { registerAllTools } from "./tools/index.js";
 import {
   buildServerInfo,
-  SERVER_INSTRUCTIONS,
+  serverInstructions,
   landingPageHtml,
   mcpEndpointHtml,
   prefersHtml,
@@ -182,7 +182,7 @@ async function handleMcpPost(
   }
 
   const server = new McpServer(buildServerInfo(version), {
-    instructions: SERVER_INSTRUCTIONS,
+    instructions: serverInstructions(),
   });
   registerAllTools(server);
 

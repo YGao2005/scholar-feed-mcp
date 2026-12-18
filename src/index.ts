@@ -14,7 +14,7 @@ import { createRequire } from "module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { registerAllTools } from "./tools/index.js";
-import { buildServerInfo, SERVER_INSTRUCTIONS } from "./server-info.js";
+import { buildServerInfo, serverInstructions } from "./server-info.js";
 import { setStdioClientName } from "./client.js";
 
 // Handle subcommands before starting the MCP server
@@ -38,7 +38,7 @@ const require = createRequire(import.meta.url);
 const { version } = require("../package.json") as { version: string };
 
 const server = new McpServer(buildServerInfo(version), {
-  instructions: SERVER_INSTRUCTIONS,
+  instructions: serverInstructions(),
 });
 
 registerAllTools(server);

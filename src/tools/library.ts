@@ -53,7 +53,7 @@ import {
   statusOutput,
 } from "./_output.js";
 
-interface ToggleResult {
+export interface ToggleResult {
   success: boolean;
   action: string; // 'added' | 'removed'
   paper_id: string;
@@ -75,7 +75,7 @@ function errorResult(error: unknown) {
 }
 
 /** The backend serves/stores ids versioned ("1706.03762v7"); callers pass either form. */
-function stripVersion(id: string): string {
+export function stripVersion(id: string): string {
   return id.trim().replace(/v\d+$/i, "");
 }
 
@@ -84,7 +84,7 @@ const LIBRARY_PAGE = 100;
 /** Pages a full scan may read before giving up (10 x 100 = a 1,000-paper library). */
 const MAX_SCAN_PAGES = 10;
 
-type SavedState = "saved" | "absent" | "unknown";
+export type SavedState = "saved" | "absent" | "unknown";
 
 interface LibraryPage {
   papers?: Array<{ arxiv_id?: unknown }>;
@@ -141,7 +141,7 @@ async function scanLibrary(
  *    and the filter would report "absent" for a paper that is saved. Such titles fall
  *    back to paging the unfiltered listing.
  */
-async function savedState(arxiv_id: string): Promise<SavedState> {
+export async function savedState(arxiv_id: string): Promise<SavedState> {
   const target = stripVersion(arxiv_id);
 
   const first = await scanLibrary(target, undefined, 1);

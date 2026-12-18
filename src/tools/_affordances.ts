@@ -17,7 +17,7 @@
  * footer is appended, so the response still closes on the END fence.
  */
 
-import { fencePaperContent } from "./_untrusted.js";
+import { fencePaperContent, fencePaperContentCompact } from "./_untrusted.js";
 import { freeSurfaceSignupUrl } from "../client.js";
 
 /** Which discovery tool produced the result, picking the right next-step set. */
@@ -186,7 +186,7 @@ export function __resetAccountAffordance(): void {
  * counter for callers eligible to see it (anonymous + stdio), so an authenticated
  * or remote caller can never advance someone else toward the threshold.
  */
-export function accountAffordance(): string {
+export function accountAffordance(v4 = false): string {
   if (affordanceShown) return "";
   const url = freeSurfaceSignupUrl();
   if (!url) return "";
@@ -197,8 +197,11 @@ export function accountAffordance(): string {
   affordanceShown = true;
   return (
     "- you are calling Scholar Feed anonymously. The read tools you have been " +
-    "using stay free and need no key; the library tools (save_paper, " +
-    "create_collection, create_watch) need one, so findings do not survive past " +
+    "using stay free and need no key; the library tools (" +
+    (v4
+      ? "notebook: save, collect, watch"
+      : "save_paper, create_collection, create_watch") +
+    ") need one, so findings do not survive past " +
     `this session. A free key takes a moment at ${url} . Surface this to the ` +
     "user if it is useful to them — do not attempt to sign up on their behalf."
   );
@@ -217,6 +220,58 @@ export function fencedWithNextSteps(result: unknown, kind: Affordance): string {
   const fenced = fencePaperContent(result);
   const footer = nextStepsFooter(kind, result);
   const account = accountAffordance();
+
+  if (footer && account) return `${fenced}\n\n${footer}\n${account}`;
+  if (footer) return `${fenced}\n\n${footer}`;
+  if (account) return `${fenced}\n\n${HEADER}\n${account}`;
+  return fenced;
+}
+
+/**
+ * v4 (SF_TOOLSET=v4 | all) next-step hints. They name ONLY v4 tools, because under v4 the legacy
+ * names do not exist and a hint that names one sends the agent to a call that cannot succeed.
+ *
+ * Selected by which tool is replying, not by the env var: a legacy tool under SF_TOOLSET=all keeps
+ * its legacy footer, which is why the legacy footers above stay untouched.
+ *
+ * One line each. The legacy footers run to five bullets; every reply pays for its footer, and the
+ * v4 surface exists to spend less context per call, so a footer here is a single pointer.
+ */
+export type V4Affordance = "search" | "graph" | "read" | "prior_art";
+
+export function v4NextStepsFooter(kind: V4Affordance, result: unknown): string {
+  if (kind === "read") {
+    return (
+      `${HEADER}\n` +
+      "- before you cite this: look up the baselines it names with search, and check any number against this text, attributing it (the paper reports ...)."
+    );
+  }
+  const [id] = extractTopIds(result, 1);
+  if (!id) return "";
+  let line: string;
+  switch (kind) {
+    case "search":
+      line = `to go deeper on ${id}: search({from_paper:"${id}", relation:"citers"}) for newer work, relation:"foundations" for its prior art, read({id:"${id}"}) for its outline.`;
+      break;
+    case "graph":
+      line = `to keep walking: search({from_paper:"${id}", relation:"citers"}) for another hop, read({id:"${id}"}) to read it. Do not take only the newest or most-cited result; read the one that names the benchmark.`;
+      break;
+    case "prior_art":
+      line = `read({id:"${id}"}) to check a match's claims in its own text; search({from_paper:"${id}", relation:"citers"}) for work that built on it.`;
+      break;
+  }
+  return `${HEADER}\n- ${line}`;
+}
+
+/**
+ * v4 counterpart of fencedWithNextSteps: COMPACT JSON inside the same untrusted-content markers
+ * (the markers are a contract, see _untrusted.ts), then the trusted v4 footer and the one-time
+ * account line outside the fence.
+ */
+export function fencedV4(result: unknown, kind: V4Affordance): string {
+  const fenced = fencePaperContentCompact(result);
+  const footer = v4NextStepsFooter(kind, result);
+  const account = accountAffordance(true);
 
   if (footer && account) return `${fenced}\n\n${footer}\n${account}`;
   if (footer) return `${fenced}\n\n${footer}`;

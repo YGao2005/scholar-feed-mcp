@@ -37,7 +37,7 @@ import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/p
 import { registerAllTools } from "./tools/index.js";
 import {
   buildServerInfo,
-  SERVER_INSTRUCTIONS,
+  serverInstructions,
   landingPageHtml,
   mcpEndpointHtml,
   prefersHtml,
@@ -104,6 +104,8 @@ const CONFIG_ENV_KEYS = [
   "SF_OAUTH_JWKS_URL",
   "SF_OAUTH_ENFORCE_ISSUER",
   "SF_MCP_ICON_URL",
+  // Which tool surface to serve: legacy (default) | v4 | all. Static config, same for every tenant.
+  "SF_TOOLSET",
 ] as const;
 
 /** The env bag Cloudflare hands to fetch(). Only string config vars matter here. */
@@ -324,7 +326,7 @@ async function handleMcpPost(
   }
 
   const server = new McpServer(buildServerInfo(version), {
-    instructions: SERVER_INSTRUCTIONS,
+    instructions: serverInstructions(),
   });
   registerAllTools(server);
 

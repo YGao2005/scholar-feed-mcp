@@ -23,6 +23,7 @@
 
 import { randomUUID } from "node:crypto";
 import { getCurrentCreds } from "./http/credentials.js";
+import { isV4Only } from "./toolset.js";
 
 const DEFAULT_BASE_URL = "https://api.scholarfeed.org/api/v1";
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -760,6 +761,19 @@ class ScholarFeedClient {
    * Logs full body to stderr for debugging; throws a clean message.
    */
   private async throwApiError(response: Response): Promise<never> {
+    try {
+      return await this.buildApiError(response);
+    } catch (err) {
+      // Tag the error with the HTTP status WITHOUT touching its message, so a caller that must
+      // branch on "was this a 404" (the v4 read tool's fallback) does not have to parse prose.
+      if (err instanceof Error) {
+        (err as Error & { status?: number }).status = response.status;
+      }
+      throw err;
+    }
+  }
+
+  private async buildApiError(response: Response): Promise<never> {
     const body = await response.text();
     console.error(`[client] API error ${response.status}:`, body.slice(0, 500));
 
@@ -791,7 +805,9 @@ class ScholarFeedClient {
           throw new Error(
             "This feature requires a Scholar Feed Pro plan. Start a free trial or " +
               "upgrade at https://www.scholarfeed.org/pricing. In the meantime, " +
-              "search_papers / get_paper / get_citations / check_drift work without Pro.",
+              (isV4Only()
+                ? "search / read / prior_art work without Pro."
+                : "search_papers / get_paper / get_citations / check_drift work without Pro."),
           );
         }
         // A key WAS sent and the backend did not say "pro_required". We cannot tell
@@ -867,6 +883,15 @@ class ScholarFeedClient {
       }
     }
   }
+}
+
+/** The HTTP status of an error thrown by the client, or undefined (network error, timeout, ...). */
+export function httpStatusOf(err: unknown): number | undefined {
+  if (err instanceof Error) {
+    const status = (err as Error & { status?: unknown }).status;
+    if (typeof status === "number") return status;
+  }
+  return undefined;
 }
 
 export const client = new ScholarFeedClient();

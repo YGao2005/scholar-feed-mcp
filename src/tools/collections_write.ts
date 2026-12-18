@@ -32,7 +32,7 @@ import {
   statusOutput,
 } from "./_output.js";
 
-interface Collection {
+export interface Collection {
   id: string;
   name: string;
   paper_count?: number;
@@ -48,7 +48,7 @@ interface CollectionList {
  * implies so an agent (and the operator reading raw output) can see the tree.
  * Empty segments are dropped, so "A // B" collapses to folder "A", leaf "B".
  */
-function withNesting(collections: Collection[]) {
+export function withNesting(collections: Collection[]) {
   return collections.map((c) => {
     const segments = c.name
       .split("/")
@@ -79,7 +79,9 @@ function errorResult(error: unknown) {
 }
 
 /** Find a collection by exact (case-insensitive) name, or null. */
-async function findCollectionByName(name: string): Promise<Collection | null> {
+export async function findCollectionByName(
+  name: string,
+): Promise<Collection | null> {
   const data = await client.get<CollectionList>("/collections");
   const target = name.trim().toLowerCase();
   return (
@@ -89,7 +91,7 @@ async function findCollectionByName(name: string): Promise<Collection | null> {
 }
 
 /** Resolve a collection by id or name; create it by name if missing. */
-async function getOrCreateCollection(
+export async function getOrCreateCollection(
   collection_id: string | undefined,
   collection_name: string | undefined,
 ): Promise<Collection> {

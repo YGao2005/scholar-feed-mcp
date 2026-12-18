@@ -55,7 +55,7 @@ import {
   watchesListOutput,
 } from "./_output.js";
 
-interface Watch {
+export interface Watch {
   id: string;
   name: string;
   novelty_min?: number;
@@ -84,7 +84,7 @@ function errorResult(error: unknown) {
 }
 
 /** Find a watch by exact (case-insensitive) name, or null. */
-async function findWatchByName(name: string): Promise<Watch | null> {
+export async function findWatchByName(name: string): Promise<Watch | null> {
   const data = await client.get<WatchList>("/watches");
   const target = name.trim().toLowerCase();
   return (
@@ -98,7 +98,7 @@ async function findWatchByName(name: string): Promise<Watch | null> {
  * Returns null if not exactly one selector was provided (handler turns that into
  * a clean error).
  */
-function buildSeed(args: {
+export function buildSeed(args: {
   q?: string;
   collection_name?: string;
   collection_id?: string;
