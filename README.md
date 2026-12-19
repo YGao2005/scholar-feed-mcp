@@ -11,7 +11,6 @@
 [![npm version](https://img.shields.io/npm/v/scholar-feed-mcp.svg)](https://www.npmjs.com/package/scholar-feed-mcp)
 [![Node](https://img.shields.io/node/v/scholar-feed-mcp.svg)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/npm/l/scholar-feed-mcp.svg)](./LICENSE)
-[![smithery badge](https://smithery.ai/badge/yangg40/scholar-feed)](https://smithery.ai/servers/yangg40/scholar-feed)
 
 Research paper search with ranking and citation tracking, for LLM engineering and academic research, without leaving Claude Code, Cursor, or any MCP client.
 
@@ -33,6 +32,22 @@ This interactive wizard will:
 **No API key required.** Anonymous access gives you 200 calls/month, enough for a typical research session. For a higher quota (500/month per account) plus your library — collections, saved papers and watches — get a free key at [scholarfeed.org/settings](https://www.scholarfeed.org/settings).
 
 Try asking: *"Search for recent papers on test-time compute scaling"*
+
+### No Node.js? Use the hosted server
+
+The same 27 tools run at `https://mcp.scholarfeed.org/mcp` (Streamable HTTP). Nothing to install, and anonymous use needs no sign-in.
+
+| Client | How |
+|---|---|
+| **Claude** (claude.ai, Desktop, mobile) | Open [claude.ai/customize/connectors](https://claude.ai/customize/connectors), **+ Add** → **Add custom connector**, paste the URL. Set the sign-in method to **OAuth** to use your Scholar Feed account, or **No sign-in** for anonymous use. |
+| **Claude Code** | `claude mcp add --transport http scholar-feed https://mcp.scholarfeed.org/mcp` |
+| **Codex** (`~/.codex/config.toml`) | `[mcp_servers.scholar-feed]` then `url = "https://mcp.scholarfeed.org/mcp"` |
+| **VS Code** (`.vscode/mcp.json`) | `{"servers": {"scholar-feed": {"type": "http", "url": "https://mcp.scholarfeed.org/mcp"}}}` |
+| **Cursor** (`.cursor/mcp.json`) | `{"mcpServers": {"scholar-feed": {"url": "https://mcp.scholarfeed.org/mcp"}}}` |
+| **Gemini CLI** (`~/.gemini/settings.json`) | `{"mcpServers": {"scholar-feed": {"httpUrl": "https://mcp.scholarfeed.org/mcp"}}}` |
+| **ChatGPT** | Developer mode: Settings → Apps → Advanced settings → Developer mode, then create an app with the URL. Menu names and plan availability change. |
+
+To run as your account instead of anonymously, send `Authorization: Bearer sf_your_key_here` (Claude Code: add `--header "Authorization: Bearer sf_your_key_here"`). Machine-readable descriptions: [server card](https://mcp.scholarfeed.org/mcp/server-card), [AI catalog](https://mcp.scholarfeed.org/.well-known/ai-catalog.json).
 
 ## What You Can Do
 

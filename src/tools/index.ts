@@ -41,6 +41,8 @@ import { register as registerGaps } from "./gaps.js";
 import { register as registerAskLibrary } from "./ask_library.js";
 import { register as registerNotes } from "./notes.js";
 import { register as registerCheckDrift } from "./check_drift.js";
+import { registerV4Tools } from "./v4/index.js";
+import { activeToolset } from "../toolset.js";
 
 /**
  * Register all Scholar Feed MCP tools on the provided server instance.
@@ -59,6 +61,14 @@ import { register as registerCheckDrift } from "./check_drift.js";
  *                      preview_watch, delete_watch
  */
 export function registerAllTools(server: McpServer): void {
+  // SF_TOOLSET picks the surface at registration time: legacy (default, today's 27 tools,
+  // byte-identical), v4 (five tools), or all (both; the names never collide).
+  const toolset = activeToolset();
+  if (toolset !== "v4") registerLegacyTools(server);
+  if (toolset !== "legacy") registerV4Tools(server);
+}
+
+function registerLegacyTools(server: McpServer): void {
   registerSearch(server);
   registerGetPaper(server);
   registerCitations(server);

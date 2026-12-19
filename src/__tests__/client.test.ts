@@ -906,3 +906,23 @@ describe("client DELETE body handling", () => {
     });
   });
 });
+
+describe("anonymous wall wording for Claude connector callers", () => {
+  it("tells a claude.ai caller to Connect in the connector, not to send a header", async () => {
+    const { runWithCreds } = await import("../http/credentials.js");
+    await withStub({ status: 403, body: "" }, {}, async () => {
+      await runWithCreds(
+        { apiKey: null, sessionId: "s", client: "Claude-User" },
+        async () => {
+          await assert.rejects(client.get("/x"), (err: unknown) => {
+            const msg = err instanceof Error ? err.message : String(err);
+            assert.match(msg, /Connectors > Scholar Feed/);
+            assert.match(msg, /Connect/);
+            assert.doesNotMatch(msg, /Authorization: Bearer/);
+            return true;
+          });
+        },
+      );
+    });
+  });
+});

@@ -24,3 +24,13 @@ export const UNTRUSTED_END = "===== END UNTRUSTED PAPER CONTENT =====";
 export function fencePaperContent(result: unknown): string {
   return `${UNTRUSTED_BEGIN}\n${JSON.stringify(result, null, 2)}\n${UNTRUSTED_END}`;
 }
+
+/**
+ * The v4 variant: the SAME markers around COMPACT JSON (no indentation). Measured on the legacy
+ * tools, 19-35% of a reply was indentation whitespace; an agent pays for every one of those
+ * characters in context. Kept beside fencePaperContent rather than replacing its output, because
+ * the legacy replies must stay byte-identical.
+ */
+export function fencePaperContentCompact(result: unknown): string {
+  return `${UNTRUSTED_BEGIN}\n${JSON.stringify(result)}\n${UNTRUSTED_END}`;
+}

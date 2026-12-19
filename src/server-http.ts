@@ -23,14 +23,16 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/provider.js";
 import { registerAllTools } from "./tools/index.js";
+import { parseToolset, runWithToolset } from "./toolset.js";
 import {
   buildServerInfo,
-  SERVER_INSTRUCTIONS,
+  serverInstructions,
   landingPageHtml,
   mcpEndpointHtml,
   prefersHtml,
 } from "./server-info.js";
 import { faviconBytes } from "./favicon-asset.js";
+import { handleDiscovery } from "./discovery.js";
 import { runWithCreds } from "./http/credentials.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
@@ -181,10 +183,16 @@ async function handleMcpPost(
     return;
   }
 
-  const server = new McpServer(buildServerInfo(version), {
-    instructions: SERVER_INSTRUCTIONS,
-  });
-  registerAllTools(server);
+  // ?toolset=v4 on the endpoint URL opts one connector into the five-tool surface; no parameter = unchanged.
+  const toolset = parseToolset(req.query?.toolset);
+  const server = runWithToolset(
+    toolset,
+    () =>
+      new McpServer(buildServerInfo(version), {
+        instructions: serverInstructions(),
+      }),
+  );
+  runWithToolset(toolset, () => registerAllTools(server));
 
   const transport = new StreamableHTTPServerTransport({
     // Stateless: no session id, no session validation, GET/DELETE unsupported.
@@ -207,9 +215,11 @@ async function handleMcpPost(
     await server.connect(transport);
     // Bind the per-request creds for the whole handleRequest -> tool -> client
     // chain via AsyncLocalStorage, then let the transport drive the response.
-    await runWithCreds(
-      { ...resolution.creds, ...requestAttribution(req, clientIpHeader) },
-      () => transport.handleRequest(req, res, req.body),
+    await runWithToolset(toolset, () =>
+      runWithCreds(
+        { ...resolution.creds, ...requestAttribution(req, clientIpHeader) },
+        () => transport.handleRequest(req, res, req.body),
+      ),
     );
   } catch (err) {
     console.error("[server-http] error handling POST /mcp:", err);
@@ -306,6 +316,24 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
   });
   app.get("/", (_req: Request, res: Response) => {
     res.type("html").send(landingPageHtml());
+  });
+
+  // Public discovery documents (MCP Server Card, AI Catalog, robots.txt, llms.txt): carry no MCP
+  // data, so they sit before the CORS + DNS-rebinding guards like the branding routes above and
+  // send their own explicit CORS headers. See discovery.ts for what is (and deliberately is not)
+  // served. Mirrored in worker.ts.
+  app.use((req: Request, res: Response, next) => {
+    const found = handleDiscovery(
+      req.method,
+      req.path,
+      { ifNoneMatch: req.header("if-none-match") },
+      version,
+    );
+    if (!found) {
+      next();
+      return;
+    }
+    res.status(found.status).set(found.headers).send(found.body);
   });
 
   // CORS: expose the MCP transport headers so browser-based hosts can read them.

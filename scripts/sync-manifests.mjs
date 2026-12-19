@@ -29,6 +29,7 @@ const JSON_TARGETS = [
   "manifest.json",
   ".claude-plugin/plugin.json",
   ".codex-plugin/plugin.json",
+  "gemini-extension.json",
 ];
 
 let changed = 0;

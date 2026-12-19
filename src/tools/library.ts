@@ -53,7 +53,7 @@ import {
   statusOutput,
 } from "./_output.js";
 
-interface ToggleResult {
+export interface ToggleResult {
   success: boolean;
   action: string; // 'added' | 'removed'
   paper_id: string;
@@ -75,7 +75,7 @@ function errorResult(error: unknown) {
 }
 
 /** The backend serves/stores ids versioned ("1706.03762v7"); callers pass either form. */
-function stripVersion(id: string): string {
+export function stripVersion(id: string): string {
   return id.trim().replace(/v\d+$/i, "");
 }
 
@@ -84,7 +84,7 @@ const LIBRARY_PAGE = 100;
 /** Pages a full scan may read before giving up (10 x 100 = a 1,000-paper library). */
 const MAX_SCAN_PAGES = 10;
 
-type SavedState = "saved" | "absent" | "unknown";
+export type SavedState = "saved" | "absent" | "unknown";
 
 interface LibraryPage {
   papers?: Array<{ arxiv_id?: unknown }>;
@@ -141,7 +141,7 @@ async function scanLibrary(
  *    and the filter would report "absent" for a paper that is saved. Such titles fall
  *    back to paging the unfiltered listing.
  */
-async function savedState(arxiv_id: string): Promise<SavedState> {
+export async function savedState(arxiv_id: string): Promise<SavedState> {
   const target = stripVersion(arxiv_id);
 
   const first = await scanLibrary(target, undefined, 1);
@@ -165,7 +165,11 @@ export function register(server: McpServer): void {
     "save_paper",
     {
       title: "Save Paper",
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Save a paper to the authenticated user's Scholar Feed library (bookmark). MUTATES the library and feeds the user's personalization — saved papers are the strongest signal in the For You feed and the email digest. Idempotent and non-destructive: it checks your library first and never un-saves an already-saved paper, so collection filing is kept. Requires SF_API_KEY. To file it into a named collection in one step, use add_to_collection (that also saves).",
@@ -231,7 +235,11 @@ export function register(server: McpServer): void {
     "unsave_paper",
     {
       title: "Unsave Paper",
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Remove a paper from the authenticated user's Scholar Feed library. MUTATES the library. Idempotent: removing a paper that isn't saved leaves it unsaved. Note: the saved library is a superset of all collections, so un-saving a paper ALSO removes it from every collection it was in. To keep it filed in a collection, use remove_from_collection instead (that leaves the paper saved). Requires SF_API_KEY.",
@@ -278,7 +286,11 @@ export function register(server: McpServer): void {
     "like_paper",
     {
       title: "Like Paper",
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Like a paper — a 'more like this' calibration signal that tunes the user's For You feed toward similar work. INSERT-only and idempotent (liking twice is a no-op, never un-likes). Distinct from save_paper: like expresses taste for ranking; save bookmarks for later reading. Requires SF_API_KEY.",
@@ -308,7 +320,11 @@ export function register(server: McpServer): void {
     "list_library",
     {
       title: "List Library",
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: papersOutput,
       description:
         "List the authenticated user's saved papers (their library), newest first. Read-only. Use this to review a reading list or to see what's already saved before saving more. Requires SF_API_KEY. " +

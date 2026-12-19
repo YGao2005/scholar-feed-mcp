@@ -41,6 +41,7 @@ const VERSIONED = [
   "manifest.json",
   ".claude-plugin/plugin.json",
   ".codex-plugin/plugin.json",
+  "gemini-extension.json",
 ];
 
 /** Everything a stranger reads before installing. */
@@ -51,6 +52,7 @@ const COPY_SURFACES = [
   "server.json",
   ".claude-plugin/plugin.json",
   ".codex-plugin/plugin.json",
+  "gemini-extension.json",
   "docker-mcp-registry/servers/scholar-feed/server.yaml",
 ];
 
@@ -244,4 +246,23 @@ test("README states the backend's find_gaps rate limit (15/min)", () => {
     .find((l) => /^\|\s*`find_gaps`\s*\|\s*\d+\/min/.test(l));
   assert.ok(row, "README rate-limit table has no find_gaps row");
   assert.match(row, /15\/min/);
+});
+
+test("gemini-extension.json is a valid Gemini CLI extension manifest pointing at the hosted endpoint", () => {
+  // Gemini CLI reference (geminicli.com/docs/extensions/reference): name (lowercase, dashes),
+  // version, description; mcpServers entries use `httpUrl` for Streamable HTTP (`url` means SSE).
+  const doc = json("gemini-extension.json") as {
+    name: string;
+    description: string;
+    mcpServers: Record<string, { httpUrl?: string; url?: string }>;
+  };
+  assert.match(doc.name, /^[a-z0-9-]+$/);
+  assert.ok(doc.description.length > 0);
+  const server = doc.mcpServers["scholar-feed"];
+  assert.equal(server.httpUrl, "https://mcp.scholarfeed.org/mcp");
+  assert.equal(
+    server.url,
+    undefined,
+    "url means SSE in Gemini CLI; this endpoint is Streamable HTTP",
+  );
 });

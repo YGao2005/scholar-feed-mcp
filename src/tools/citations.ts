@@ -15,7 +15,11 @@ export function register(server: McpServer): void {
     "get_citations",
     {
       title: "Get Citations",
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: papersOutput,
       description:
         "Get the citation graph for a paper, sorted by citation_count (most-cited first). 'citing' = outgoing references this paper cites; 'cited_by' = incoming citations from other papers. Default response is the lean paper shape; verbose=true adds 7 more fields (not the abstract).",

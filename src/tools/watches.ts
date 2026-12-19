@@ -55,7 +55,7 @@ import {
   watchesListOutput,
 } from "./_output.js";
 
-interface Watch {
+export interface Watch {
   id: string;
   name: string;
   novelty_min?: number;
@@ -84,7 +84,7 @@ function errorResult(error: unknown) {
 }
 
 /** Find a watch by exact (case-insensitive) name, or null. */
-async function findWatchByName(name: string): Promise<Watch | null> {
+export async function findWatchByName(name: string): Promise<Watch | null> {
   const data = await client.get<WatchList>("/watches");
   const target = name.trim().toLowerCase();
   return (
@@ -98,7 +98,7 @@ async function findWatchByName(name: string): Promise<Watch | null> {
  * Returns null if not exactly one selector was provided (handler turns that into
  * a clean error).
  */
-function buildSeed(args: {
+export function buildSeed(args: {
   q?: string;
   collection_name?: string;
   collection_id?: string;
@@ -208,7 +208,11 @@ export function register(server: McpServer): void {
     "create_watch",
     {
       title: "Create Watch",
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Create a standing watch — evaluated daily against newly-indexed papers, surfacing new matches via the email digest and via check_watches. MUTATES. Get-or-create by name (re-creating with an existing name returns it unchanged — never errors on duplicate). TWO forms: (1) the v2 STRUCTURED filter via `criteria` (collections/authors/categories/text/has_code/min_novelty/similar, AND-composed) — the composable, agent-tunable form, recommended; tune it with preview_watch first, and edit later with update_watch. Structured watches rank by 'rising' (forecasted breakout impact) by default, and tighten with min_impact_pct for an anti-noise watch that surfaces only the breakout papers in your niche. (2) a single legacy seed selector (q OR collection_name OR collection_id OR anchor_paper_id); if `criteria` is given it takes precedence. Requires SF_API_KEY.",
@@ -325,7 +329,11 @@ export function register(server: McpServer): void {
     "list_watches",
     {
       title: "List Watches",
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: watchesListOutput,
       description:
         "List the authenticated user's watches with name, a one-line definition summary, last_evaluated_at, and pending_hits (count of new matches since the last digest delivery). Read-only. Use before create_watch to see what's already tracked. Requires SF_API_KEY.",
@@ -348,7 +356,11 @@ export function register(server: McpServer): void {
     "check_watches",
     {
       title: "Check Watches",
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       // `hits`, not `papers` — /watches/hits returns {hits, since}.
       outputSchema: hitsOutput,
       description:
@@ -401,7 +413,11 @@ export function register(server: McpServer): void {
     "delete_watch",
     {
       title: "Delete Watch",
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Delete a watch, addressed by watch_id OR name. MUTATES. Idempotent: deleting a non-existent watch is a no-op (no error). To change a watch in place (rename / novelty_min / retarget criteria) use update_watch instead of delete-and-recreate. Requires SF_API_KEY.",
@@ -446,7 +462,11 @@ export function register(server: McpServer): void {
     "update_watch",
     {
       title: "Update Watch",
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Update an existing watch in place — rename, change novelty_min, or RETARGET its structured filter `criteria`. MUTATES. Address by watch_id OR name. Changing criteria replaces the definition and clears the watch's pending hits (so stale matches don't deliver); the next daily eval repopulates. Structured watches rank by 'rising' (forecasted breakout impact) by default, and tighten with min_impact_pct for an anti-noise watch that surfaces only the breakout papers in your niche. Tune the new criteria with preview_watch first. Requires SF_API_KEY.",
@@ -537,7 +557,11 @@ export function register(server: McpServer): void {
     "preview_watch",
     {
       title: "Preview Watch",
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: previewWatchOutput,
       description:
         "Dry-run a structured filter over recent papers WITHOUT creating a watch — the tuning loop. Returns {window_days, needs_similarity, match_count, sample} so you can iterate (add a category, raise min_novelty, switch the collection relation) before saving with create_watch. Structured watches rank by 'rising' (forecasted breakout impact) by default, and tighten with min_impact_pct for an anti-noise watch that surfaces only the breakout papers in your niche. NOTE: for a similarity filter, match_count is capped at 200 (the cosine fetch window) and so saturates at 200 on broad/hot topics — tune by the `sample` scores and narrow with categories/min_novelty (or a higher similar floor) rather than relying on match_count alone. Read-only. Requires SF_API_KEY.",

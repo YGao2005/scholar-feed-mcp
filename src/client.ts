@@ -23,6 +23,7 @@
 
 import { randomUUID } from "node:crypto";
 import { getCurrentCreds } from "./http/credentials.js";
+import { isV4Only } from "./toolset.js";
 
 const DEFAULT_BASE_URL = "https://api.scholarfeed.org/api/v1";
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -381,7 +382,22 @@ const ANON_WALL_CODES = new Set([
   "anon_capacity_exceeded",
 ]);
 
+/** True when the remote caller is a Claude host (claude.ai / the Claude apps), which signs in through the connector, not a header. */
+function isClaudeConnectorCaller(): boolean {
+  const c = getCurrentCreds();
+  return typeof c?.client === "string" && /claude/i.test(c.client);
+}
+
+function claudeSignInHowTo(): string {
+  return (
+    "This connection is not signed in to Scholar Feed. Ask your user to open the Scholar Feed " +
+    "connector in Claude (Settings > Connectors > Scholar Feed) and choose Connect, then sign in " +
+    "with Google or email. It is free and takes about a minute."
+  );
+}
+
 function attachKeyHowTo(): string {
+  if (isClaudeConnectorCaller()) return claudeSignInHowTo();
   if (getCurrentCreds()) {
     return (
       "When your user has the key, they add it to this connection as an " +
@@ -413,6 +429,12 @@ function anonWallHowTo(body: string): string | null {
 }
 
 function missingKeyRemedy(): string {
+  if (isClaudeConnectorCaller()) {
+    return (
+      `${claudeSignInHowTo()} (No account yet? ${signupUrl("mcp403")}) ` +
+      "Do NOT retry this call until they have signed in — it will keep failing."
+    );
+  }
   if (getCurrentCreds()) {
     return (
       "This request was sent without a Scholar Feed API key. Get one at " +
@@ -760,6 +782,19 @@ class ScholarFeedClient {
    * Logs full body to stderr for debugging; throws a clean message.
    */
   private async throwApiError(response: Response): Promise<never> {
+    try {
+      return await this.buildApiError(response);
+    } catch (err) {
+      // Tag the error with the HTTP status WITHOUT touching its message, so a caller that must
+      // branch on "was this a 404" (the v4 read tool's fallback) does not have to parse prose.
+      if (err instanceof Error) {
+        (err as Error & { status?: number }).status = response.status;
+      }
+      throw err;
+    }
+  }
+
+  private async buildApiError(response: Response): Promise<never> {
     const body = await response.text();
     console.error(`[client] API error ${response.status}:`, body.slice(0, 500));
 
@@ -791,7 +826,9 @@ class ScholarFeedClient {
           throw new Error(
             "This feature requires a Scholar Feed Pro plan. Start a free trial or " +
               "upgrade at https://www.scholarfeed.org/pricing. In the meantime, " +
-              "search_papers / get_paper / get_citations / check_drift work without Pro.",
+              (isV4Only()
+                ? "search / read / prior_art work without Pro."
+                : "search_papers / get_paper / get_citations / check_drift work without Pro."),
           );
         }
         // A key WAS sent and the backend did not say "pro_required". We cannot tell
@@ -867,6 +904,15 @@ class ScholarFeedClient {
       }
     }
   }
+}
+
+/** The HTTP status of an error thrown by the client, or undefined (network error, timeout, ...). */
+export function httpStatusOf(err: unknown): number | undefined {
+  if (err instanceof Error) {
+    const status = (err as Error & { status?: unknown }).status;
+    if (typeof status === "number") return status;
+  }
+  return undefined;
 }
 
 export const client = new ScholarFeedClient();

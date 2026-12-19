@@ -37,12 +37,13 @@ import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/p
 import { registerAllTools } from "./tools/index.js";
 import {
   buildServerInfo,
-  SERVER_INSTRUCTIONS,
+  serverInstructions,
   landingPageHtml,
   mcpEndpointHtml,
   prefersHtml,
 } from "./server-info.js";
 import { faviconArrayBuffer } from "./favicon-asset.js";
+import { handleDiscovery } from "./discovery.js";
 import { runWithCreds } from "./http/credentials.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
@@ -104,6 +105,8 @@ const CONFIG_ENV_KEYS = [
   "SF_OAUTH_JWKS_URL",
   "SF_OAUTH_ENFORCE_ISSUER",
   "SF_MCP_ICON_URL",
+  // Which tool surface to serve: legacy (default) | v4 | all. Static config, same for every tenant.
+  "SF_TOOLSET",
 ] as const;
 
 /** The env bag Cloudflare hands to fetch(). Only string config vars matter here. */
@@ -324,7 +327,7 @@ async function handleMcpPost(
   }
 
   const server = new McpServer(buildServerInfo(version), {
-    instructions: SERVER_INSTRUCTIONS,
+    instructions: serverInstructions(),
   });
   registerAllTools(server);
 
@@ -423,6 +426,24 @@ export default {
       return new Response(landingPageHtml(), {
         headers: { "Content-Type": "text/html; charset=utf-8" },
       });
+    }
+
+    // Public discovery documents (Server Card, AI Catalog, robots.txt, llms.txt). Mirrors the
+    // middleware in server-http.ts; the policy lives in discovery.ts.
+    const found = handleDiscovery(
+      method,
+      pathname,
+      { ifNoneMatch: request.headers.get("if-none-match") },
+      version,
+    );
+    if (found) {
+      return new Response(
+        found.status === 304 || found.status === 204 ? null : found.body,
+        {
+          status: found.status,
+          headers: found.headers,
+        },
+      );
     }
 
     // DNS-rebinding guard (Origin half): reject browser cross-site Origins not on

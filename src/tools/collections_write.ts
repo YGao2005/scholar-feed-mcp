@@ -32,7 +32,7 @@ import {
   statusOutput,
 } from "./_output.js";
 
-interface Collection {
+export interface Collection {
   id: string;
   name: string;
   paper_count?: number;
@@ -48,7 +48,7 @@ interface CollectionList {
  * implies so an agent (and the operator reading raw output) can see the tree.
  * Empty segments are dropped, so "A // B" collapses to folder "A", leaf "B".
  */
-function withNesting(collections: Collection[]) {
+export function withNesting(collections: Collection[]) {
   return collections.map((c) => {
     const segments = c.name
       .split("/")
@@ -79,7 +79,9 @@ function errorResult(error: unknown) {
 }
 
 /** Find a collection by exact (case-insensitive) name, or null. */
-async function findCollectionByName(name: string): Promise<Collection | null> {
+export async function findCollectionByName(
+  name: string,
+): Promise<Collection | null> {
   const data = await client.get<CollectionList>("/collections");
   const target = name.trim().toLowerCase();
   return (
@@ -89,7 +91,7 @@ async function findCollectionByName(name: string): Promise<Collection | null> {
 }
 
 /** Resolve a collection by id or name; create it by name if missing. */
-async function getOrCreateCollection(
+export async function getOrCreateCollection(
   collection_id: string | undefined,
   collection_name: string | undefined,
 ): Promise<Collection> {
@@ -118,7 +120,11 @@ export function register(server: McpServer): void {
     "list_collections",
     {
       title: "List Collections",
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: collectionsListOutput,
       description:
         "List the authenticated user's collections (named groups of saved papers) with paper counts. Read-only. Use before add_to_collection to see existing collections. Requires SF_API_KEY.",
@@ -143,7 +149,11 @@ export function register(server: McpServer): void {
     "create_collection",
     {
       title: "Create Collection",
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         'Create a new named collection. MUTATES. If a collection with that name already exists, returns the existing one (get-or-create — never errors on duplicate). Use "/" to nest under a folder, e.g. "AgentOPA/Formal" — the folder is derived from the name, so there is no parent to create first. Requires SF_API_KEY.',
@@ -190,7 +200,11 @@ export function register(server: McpServer): void {
     "add_to_collection",
     {
       title: "Add to Collection",
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         'Add a paper to a collection, addressed by collection_id OR collection_name (get-or-create by name — no need to look up an id first). Nest with "/": collection_name "AgentOPA/Formal" files the paper under an "AgentOPA" folder. MUTATES: also auto-saves the paper to the library. Idempotent (adding a paper already in the collection is a no-op). Requires SF_API_KEY.',
@@ -244,7 +258,11 @@ export function register(server: McpServer): void {
     "remove_from_collection",
     {
       title: "Remove from Collection",
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Remove a paper from a collection, addressed by collection_id OR collection_name. MUTATES (the paper stays in your library; it's only removed from this collection). Idempotent. Requires SF_API_KEY.",
