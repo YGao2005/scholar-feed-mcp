@@ -382,7 +382,22 @@ const ANON_WALL_CODES = new Set([
   "anon_capacity_exceeded",
 ]);
 
+/** True when the remote caller is a Claude host (claude.ai / the Claude apps), which signs in through the connector, not a header. */
+function isClaudeConnectorCaller(): boolean {
+  const c = getCurrentCreds();
+  return typeof c?.client === "string" && /claude/i.test(c.client);
+}
+
+function claudeSignInHowTo(): string {
+  return (
+    "This connection is not signed in to Scholar Feed. Ask your user to open the Scholar Feed " +
+    "connector in Claude (Settings > Connectors > Scholar Feed) and choose Connect, then sign in " +
+    "with Google or email. It is free and takes about a minute."
+  );
+}
+
 function attachKeyHowTo(): string {
+  if (isClaudeConnectorCaller()) return claudeSignInHowTo();
   if (getCurrentCreds()) {
     return (
       "When your user has the key, they add it to this connection as an " +
@@ -414,6 +429,12 @@ function anonWallHowTo(body: string): string | null {
 }
 
 function missingKeyRemedy(): string {
+  if (isClaudeConnectorCaller()) {
+    return (
+      `${claudeSignInHowTo()} (No account yet? ${signupUrl("mcp403")}) ` +
+      "Do NOT retry this call until they have signed in — it will keep failing."
+    );
+  }
   if (getCurrentCreds()) {
     return (
       "This request was sent without a Scholar Feed API key. Get one at " +
