@@ -60,7 +60,11 @@ export function register(server: McpServer): void {
     "annotate_paper",
     {
       title: "Annotate Paper",
-      annotations: { readOnlyHint: false, destructiveHint: false },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       outputSchema: statusOutput,
       description:
         "Record YOUR verdict on a paper — why it matters for your work, when to use it, or why you ruled it out. One note per paper, upserted (writing again replaces it), so it is safe to call repeatedly. Requires SF_API_KEY. " +

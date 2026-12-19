@@ -144,3 +144,19 @@ describe("tool name-length audit (<= 64 chars)", () => {
     });
   }
 });
+
+describe("openWorldHint (OpenAI directory requires all three hints, explicit)", () => {
+  it("is an explicit boolean on every tool, and false: the corpus and the user's account are bounded catalogues", () => {
+    for (const name of ALL_TOOLS) {
+      const hints = (toolFor(name).annotations ?? {}) as Record<
+        string,
+        unknown
+      >;
+      assert.strictEqual(
+        hints.openWorldHint,
+        false,
+        `${name}: openWorldHint must be an explicit false`,
+      );
+    }
+  });
+});
