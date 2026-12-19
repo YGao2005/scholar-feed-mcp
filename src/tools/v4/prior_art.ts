@@ -3,7 +3,7 @@
  *
  *   POST /public/prior-art  {idea, k?, before?, exclude_ids?}
  *     -> {matches:[{arxiv_id,title,year,venue,citation_count,similarity,claim,newer_than_12m}],
- *         newest:[...], note}
+ *         most_cited:[...], earliest:[...], newest:[...], note}
  *
  * The backend embeds the idea, takes the nearest ~80 papers by embedding, diversifies them (MMR) to
  * k, and returns each one's central claim. There is NO LLM judgement in it: the calling agent does
@@ -56,9 +56,8 @@ export const PRIOR_ART_SPEC: ArgSpec = {
 const MAX_K = 25;
 
 const DESCRIPTION =
-  "Prior-art check: pass an idea or claim in a few sentences and get the closest existing papers, diverse rather than ten near-duplicates, each with arxiv_id, title, year, venue, citation_count, a cosine_similarity, the paper's own claim, and newer_than_12m. " +
-  '`newest` lists the 3 most similar papers from the last 12 months, which is where a "novel" idea usually already exists. ' +
-  "It does not judge novelty: you compare each claim to your idea (read a match for the details). Set before (a date or year) to see only what predates a cutoff.";
+  "Prior-art check: pass an idea or claim in a few sentences. Returns `matches` (the closest papers, diverse), `most_cited` and `earliest` (influential and early work near the idea, which similarity alone buries under newer variants), and `newest` (last 12 months). Each has arxiv_id, title, year, citation_count, cosine_similarity and the paper's own claim. " +
+  "It does not judge novelty: you compare each claim to your idea. Set before (a date or year) to see only what predates a cutoff.";
 
 export function register(server: McpServer): void {
   server.registerTool(
@@ -101,6 +100,8 @@ export function register(server: McpServer): void {
         );
         const matches = shapeList(res.matches);
         const newest = shapeList(res.newest);
+        const mostCited = shapeList(res.most_cited);
+        const earliest = shapeList(res.earliest);
         const asked = k ?? 10;
         const out: Record<string, unknown> = {
           shown: matches.length,
@@ -118,6 +119,8 @@ export function register(server: McpServer): void {
             ? { note: res.note }
             : {}),
           matches,
+          ...(mostCited.length ? { most_cited: mostCited } : {}),
+          ...(earliest.length ? { earliest } : {}),
           newest,
         };
         return textResult(fencedV4(out, "prior_art"));
