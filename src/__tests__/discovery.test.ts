@@ -250,7 +250,10 @@ describe("over the wire (Express)", () => {
     assert.equal(llms.status, 200);
     const text = await llms.text();
     assert.match(text, /^# Scholar Feed MCP/);
-    assert.ok(text.includes("https://mcp.scholarfeed.org/mcp/server-card"));
+    assert.match(
+      text,
+      /^.*https:\/\/mcp\.scholarfeed\.org\/mcp\/server-card.*$/m,
+    );
   });
 
   it("leaves the protocol alone: GET /mcp is still 405 and the 404s stay 404", async () => {

@@ -1306,7 +1306,10 @@ describe("read", () => {
         section: "9.9",
       });
       assert.equal(out.isError, true, detail);
-      assert.match(out.text, new RegExp(detail.replace(/[.]/g, "\\.")));
+      assert.match(
+        out.text,
+        new RegExp(detail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      );
       assert.match(
         out.text,
         /This paper is stored; its headings: 1 Introduction; A Proofs/,
