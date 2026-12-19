@@ -185,7 +185,11 @@ export function register(server: McpServer): void {
     "search",
     {
       description: DESCRIPTION,
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       inputSchema: looseInput({
         q: S().describe(
           "Topic keywords (semantic). Needed unless rank is trending/recent/citations (then it browses the first 200 results).",

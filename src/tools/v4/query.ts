@@ -87,7 +87,11 @@ export function register(server: McpServer): void {
     "query",
     {
       description: DESCRIPTION,
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       inputSchema: looseInput({
         from: S().describe("Entity, default papers."),
         where: ANY().describe(

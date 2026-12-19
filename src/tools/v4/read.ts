@@ -90,7 +90,11 @@ export function register(server: McpServer): void {
     "read",
     {
       description: DESCRIPTION,
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       inputSchema: looseInput({
         // Declared optional so an alias (paper_id, arxiv_id) is not rejected by the SDK first; the
         // handler errors when none is given.

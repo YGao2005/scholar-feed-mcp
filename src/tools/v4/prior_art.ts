@@ -64,7 +64,11 @@ export function register(server: McpServer): void {
     "prior_art",
     {
       description: DESCRIPTION,
-      annotations: { readOnlyHint: true, destructiveHint: false },
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      },
       inputSchema: looseInput({
         // Optional in the schema so aliases (q, query, description) get through the SDK; required in the handler.
         idea: S().describe("Required. The idea or claim, in a few sentences."),

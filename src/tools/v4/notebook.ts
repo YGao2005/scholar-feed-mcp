@@ -151,6 +151,7 @@ export function register(server: McpServer): void {
         readOnlyHint: false,
         destructiveHint: true,
         idempotentHint: false,
+        openWorldHint: false,
       },
       inputSchema: looseInput({
         // Optional in the schema so a client that sends the action under an alias is not rejected by the SDK.
