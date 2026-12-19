@@ -768,3 +768,43 @@ describe("under SF_TOOLSET=all the two surfaces coexist", () => {
     }
   });
 });
+
+import {
+  parseToolset,
+  runWithToolset,
+  activeToolset as activeNow,
+} from "../toolset.js";
+import { test as nodeTest } from "node:test";
+
+nodeTest(
+  "per-request toolset override wins over the env and is scoped to the call",
+  async () => {
+    const prev = process.env.SF_TOOLSET;
+    delete process.env.SF_TOOLSET;
+    try {
+      assert.equal(activeNow(), "legacy");
+      assert.equal(
+        runWithToolset("v4", () => activeNow()),
+        "v4",
+      );
+      assert.equal(
+        await runWithToolset("v4", async () => {
+          await Promise.resolve();
+          return activeNow();
+        }),
+        "v4",
+      );
+      assert.equal(
+        runWithToolset(undefined, () => activeNow()),
+        "legacy",
+      );
+      assert.equal(activeNow(), "legacy");
+      assert.equal(parseToolset("V4"), "v4");
+      assert.equal(parseToolset("nope"), undefined);
+      assert.equal(parseToolset(undefined), undefined);
+    } finally {
+      if (prev === undefined) delete process.env.SF_TOOLSET;
+      else process.env.SF_TOOLSET = prev;
+    }
+  },
+);

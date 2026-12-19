@@ -23,6 +23,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/provider.js";
 import { registerAllTools } from "./tools/index.js";
+import { parseToolset, runWithToolset } from "./toolset.js";
 import {
   buildServerInfo,
   serverInstructions,
@@ -181,10 +182,16 @@ async function handleMcpPost(
     return;
   }
 
-  const server = new McpServer(buildServerInfo(version), {
-    instructions: serverInstructions(),
-  });
-  registerAllTools(server);
+  // ?toolset=v4 on the endpoint URL opts one connector into the five-tool surface; no parameter = unchanged.
+  const toolset = parseToolset(req.query?.toolset);
+  const server = runWithToolset(
+    toolset,
+    () =>
+      new McpServer(buildServerInfo(version), {
+        instructions: serverInstructions(),
+      }),
+  );
+  runWithToolset(toolset, () => registerAllTools(server));
 
   const transport = new StreamableHTTPServerTransport({
     // Stateless: no session id, no session validation, GET/DELETE unsupported.
@@ -207,9 +214,11 @@ async function handleMcpPost(
     await server.connect(transport);
     // Bind the per-request creds for the whole handleRequest -> tool -> client
     // chain via AsyncLocalStorage, then let the transport drive the response.
-    await runWithCreds(
-      { ...resolution.creds, ...requestAttribution(req, clientIpHeader) },
-      () => transport.handleRequest(req, res, req.body),
+    await runWithToolset(toolset, () =>
+      runWithCreds(
+        { ...resolution.creds, ...requestAttribution(req, clientIpHeader) },
+        () => transport.handleRequest(req, res, req.body),
+      ),
     );
   } catch (err) {
     console.error("[server-http] error handling POST /mcp:", err);
