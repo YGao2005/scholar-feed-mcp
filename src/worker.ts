@@ -43,6 +43,7 @@ import {
   prefersHtml,
 } from "./server-info.js";
 import { faviconArrayBuffer } from "./favicon-asset.js";
+import { handleDiscovery } from "./discovery.js";
 import { runWithCreds } from "./http/credentials.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
@@ -425,6 +426,24 @@ export default {
       return new Response(landingPageHtml(), {
         headers: { "Content-Type": "text/html; charset=utf-8" },
       });
+    }
+
+    // Public discovery documents (Server Card, AI Catalog, robots.txt, llms.txt). Mirrors the
+    // middleware in server-http.ts; the policy lives in discovery.ts.
+    const found = handleDiscovery(
+      method,
+      pathname,
+      { ifNoneMatch: request.headers.get("if-none-match") },
+      version,
+    );
+    if (found) {
+      return new Response(
+        found.status === 304 || found.status === 204 ? null : found.body,
+        {
+          status: found.status,
+          headers: found.headers,
+        },
+      );
     }
 
     // DNS-rebinding guard (Origin half): reject browser cross-site Origins not on

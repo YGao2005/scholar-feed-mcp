@@ -32,6 +32,7 @@ import {
   prefersHtml,
 } from "./server-info.js";
 import { faviconBytes } from "./favicon-asset.js";
+import { handleDiscovery } from "./discovery.js";
 import { runWithCreds } from "./http/credentials.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
@@ -315,6 +316,24 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
   });
   app.get("/", (_req: Request, res: Response) => {
     res.type("html").send(landingPageHtml());
+  });
+
+  // Public discovery documents (MCP Server Card, AI Catalog, robots.txt, llms.txt): carry no MCP
+  // data, so they sit before the CORS + DNS-rebinding guards like the branding routes above and
+  // send their own explicit CORS headers. See discovery.ts for what is (and deliberately is not)
+  // served. Mirrored in worker.ts.
+  app.use((req: Request, res: Response, next) => {
+    const found = handleDiscovery(
+      req.method,
+      req.path,
+      { ifNoneMatch: req.header("if-none-match") },
+      version,
+    );
+    if (!found) {
+      next();
+      return;
+    }
+    res.status(found.status).set(found.headers).send(found.body);
   });
 
   // CORS: expose the MCP transport headers so browser-based hosts can read them.

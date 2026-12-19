@@ -47,7 +47,13 @@ export function landingPageHtml(): string {
 <body>
 <h1>Scholar Feed MCP</h1>
 <p>This is the Model Context Protocol endpoint for <a href="https://www.scholarfeed.org">Scholar Feed</a> — search 600,000+ CS/AI/ML papers with LLM analysis, a citation graph, and full-text extraction.</p>
-<p>Point an MCP client at <code>POST /mcp</code> on this host. Docs &amp; free API keys: <a href="https://www.scholarfeed.org/developers">scholarfeed.org/developers</a>.</p>
+<p>Connector URL: <code>https://mcp.scholarfeed.org/mcp</code></p>
+<ul>
+<li><strong>Claude</strong> (claude.ai, Desktop, mobile): open <a href="https://claude.ai/customize/connectors">claude.ai/customize/connectors</a>, then <em>Add</em> &rarr; <em>Add custom connector</em>, paste the URL.</li>
+<li><strong>Claude Code</strong>: <code>claude mcp add --transport http scholar-feed https://mcp.scholarfeed.org/mcp</code></li>
+<li><strong>Codex, Cursor, VS Code, Gemini CLI, ChatGPT</strong>: copy-paste steps at <a href="https://www.scholarfeed.org/developers">scholarfeed.org/developers</a>.</li>
+</ul>
+<p>No sign-in is needed for the first 200 calls a month. Free API keys and the tool reference: <a href="https://www.scholarfeed.org/developers">scholarfeed.org/developers</a>. Machine-readable: <a href="/mcp/server-card">server card</a>, <a href="/.well-known/ai-catalog.json">AI catalog</a>.</p>
 </body>
 </html>
 `;
@@ -103,7 +109,15 @@ footer{margin-top:2.5rem;font-size:.85rem;color:#6b6660}
 Nothing is broken. Point an MCP client at this URL instead of opening it directly.
 </div>
 
-<h2>Claude Code</h2>
+<h2>Hosted (nothing to install)</h2>
+<p>Connector URL: <code>https://mcp.scholarfeed.org/mcp</code></p>
+<ul>
+<li><strong>Claude</strong> (claude.ai, Desktop, mobile): <a href="https://claude.ai/customize/connectors">claude.ai/customize/connectors</a> &rarr; <em>Add</em> &rarr; <em>Add custom connector</em>, paste the URL.</li>
+<li><strong>Claude Code</strong>: <code>claude mcp add --transport http scholar-feed https://mcp.scholarfeed.org/mcp</code></li>
+<li>Codex, Cursor, VS Code, Gemini CLI, ChatGPT: <a href="https://www.scholarfeed.org/developers">scholarfeed.org/developers</a></li>
+</ul>
+
+<h2>Or run it locally: Claude Code</h2>
 <pre><code>claude mcp add scholar-feed -- npx -y scholar-feed-mcp</code></pre>
 
 <h2>OpenAI Codex</h2>
@@ -130,8 +144,9 @@ env = { SF_API_KEY = "sf_your_key_here" }</code></pre>
 
 <h2>Using this URL directly</h2>
 <p>If your client supports remote streamable HTTP, use <code>POST</code> to this
-endpoint with <code>Authorization: Bearer sf_your_key_here</code>. Without a key you
-get 200 calls/month; a free key raises it to 500/month and unlocks your library.</p>
+endpoint. Without a key you get 200 calls/month; send
+<code>Authorization: Bearer sf_your_key_here</code> (free key: 500/month, and your library) or
+sign in with OAuth.</p>
 
 <footer>
 Full setup for every client, the tool reference, and free API keys:
