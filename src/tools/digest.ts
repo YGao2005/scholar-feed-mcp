@@ -128,24 +128,23 @@ function sampleBlock(samples: unknown[]): string {
   return `${UNTRUSTED_BEGIN}\n${rows.join("\n")}\n${UNTRUSTED_END}`;
 }
 
-/** The plan-limit lines. Link and wording come from the backend only. */
+/**
+ * The plan-limit lines. The wording and the link come from the backend only
+ * (`over_limit_message`, `upgrade_url`); we add the topic names and nothing else.
+ */
 function overLimitText(data: Rec, over: string[]): string {
-  const limit = data.limit;
-  const plan = str(data.plan);
-  const head =
-    typeof limit === "number"
-      ? `Over the limit: the ${plan || "current"} plan allows ${limit} ${limit === 1 ? "topic" : "topics"} in the digest.`
-      : "Over the limit for this plan.";
-  const linked = withUpgradeUrl("Plans and pricing", data.upgrade_url);
-  const note = str(data.message)
-    ? withUpgradeUrl(str(data.message), data.upgrade_url)
-    : linked === "Plans and pricing"
-      ? ""
-      : linked;
-  return (
-    `${head} Not included: ${over.join("; ")}.` + (note ? `\n${note}` : "")
-  );
+  const msg = str(data.over_limit_message);
+  const head = msg
+    ? withUpgradeUrl(msg, data.upgrade_url)
+    : `Over the limit for the ${str(data.plan) || "current"} plan.`;
+  return `Not included, over the plan limit: ${over.join("; ")}.\n${head}`;
 }
+
+const NOT_CREATED_REASON: Record<string, string> = {
+  invalid_topic: "could not be turned into a watch, try different wording",
+  name_conflict:
+    "a watch with that name was created at the same moment, try again",
+};
 
 /** Turn the backend's preview or commit payload into the text an agent reads. */
 export function renderDigest(data: Rec, topics: string[]): string {
@@ -155,12 +154,19 @@ export function renderDigest(data: Rec, topics: string[]): string {
   const exist = list(data.already_exist);
   const notCreated = list(data.not_created);
   const over = [
-    ...list(data.over_limit).map(topicOf),
-    ...notCreated.filter((x) => rec(x).reason === "plan_limit").map(topicOf),
-  ].filter(Boolean);
+    ...new Set(
+      [
+        ...list(data.over_limit).map(topicOf),
+        ...notCreated
+          .filter((x) => rec(x).reason === "plan_limit")
+          .map(topicOf),
+      ].filter(Boolean),
+    ),
+  ];
   const other = notCreated.filter((x) => rec(x).reason !== "plan_limit");
-  const samples = list(data.samples);
+  const samples = list(data.sample_papers ?? data.samples);
   const cadence = str(data.cadence) || "daily";
+  const emailOff = data.email_disabled === true;
 
   const out: string[] = [];
   out.push(
@@ -168,8 +174,11 @@ export function renderDigest(data: Rec, topics: string[]): string {
       ? `Digest saved. It sends ${cadence}.`
       : `Digest preview. Nothing is saved yet. It would send ${cadence}.`,
   );
+  if (emailOff && str(data.message)) out.push(str(data.message));
 
-  const added = committed ? created : will;
+  // On a commit the backend sends the created items in will_create (with counts) and their
+  // names in `created`; fall back to the names when will_create is missing.
+  const added = will.length ? will : committed ? created : [];
   if (added.length)
     out.push(
       `${committed ? "Now following" : "Would follow"} ${added.length} new ${added.length === 1 ? "topic" : "topics"}:\n${added.map(line).join("\n")}`,
@@ -179,9 +188,14 @@ export function renderDigest(data: Rec, topics: string[]): string {
   if (over.length) out.push(overLimitText(data, over));
   if (other.length)
     out.push(
-      `Not saved: ${other.map((x) => `${topicOf(x)} (${str(rec(x).reason) || "unknown reason"})`).join("; ")}.`,
+      `Not saved: ${other
+        .map((x) => {
+          const reason = str(rec(x).reason);
+          return `${topicOf(x)} (${NOT_CREATED_REASON[reason] ?? (reason || "unknown reason")})`;
+        })
+        .join("; ")}.`,
     );
-  if (!added.length && !exist.length && !over.length)
+  if (!added.length && !exist.length && !over.length && !other.length)
     out.push(`No topics were accepted from: ${topics.join("; ")}.`);
 
   const where = [
@@ -191,6 +205,8 @@ export function renderDigest(data: Rec, topics: string[]): string {
     .filter(Boolean)
     .join(" ");
   if (where) out.push(where);
+  if (str(data.next_send_note)) out.push(str(data.next_send_note));
+  if (str(data.topic_emails_note)) out.push(str(data.topic_emails_note));
 
   if (samples.length)
     out.push(`Sample papers from the last 7 days:\n${sampleBlock(samples)}`);
@@ -199,9 +215,22 @@ export function renderDigest(data: Rec, topics: string[]): string {
     out.push(
       "Next step: tell the user what was set up, where it goes and when the first email comes. Every email has an unsubscribe link. To change topics or cadence, call setup_digest again.",
     );
-  } else if (added.length || exist.length) {
+  } else if (emailOff) {
     out.push(
-      "Next step: show the user these topics and papers. If they agree, call setup_digest again with the same topics and confirm=true. If they want changes, adjust the topics and preview again.",
+      "Next step: tell the user email is turned off on their account. Saving will fail until they turn it back on in Settings.",
+    );
+  } else if (added.length || exist.length) {
+    const thin = added
+      .filter((x) => {
+        const n = rec(x).matches_7d;
+        return typeof n === "number" && n <= 1;
+      })
+      .map(topicOf);
+    const broaden = thin.length
+      ? ` These topics matched 1 paper or none in the last 7 days: ${thin.join("; ")}. Suggest a broader phrase of 1 to 3 words for each before saving.`
+      : "";
+    out.push(
+      `Next step: show the user these topics and papers.${broaden} If they agree, call setup_digest again with the same topics and confirm=true. If they want changes, adjust the topics and preview again.`,
     );
   } else {
     out.push(
@@ -226,6 +255,7 @@ export function register(server: McpServer): void {
       description:
         "Set up the user's email digest of new papers on topics they follow. Needs a signed-in account. With confirm=false it only previews and saves nothing; confirm=true saves.\n\n" +
         "If the user asked in general terms ('based on what I work on, set up a daily digest'), infer 2 to 5 specific topics from what you know about their work, call this with confirm=false, show the user the proposed topics and the sample papers, and call again with confirm=true only after they agree. If they named the topics themselves, you may call once with confirm=true.\n\n" +
+        "Prefer short topics of 1 to 3 words: every word must match, so a long phrase finds little. When a preview shows matches_7d of 1 or less for a topic, suggest a broader phrase before confirming.\n\n" +
         "Send topic keywords only: never code, file paths, names or anything private. Idempotent: the same topics change nothing, and calling again with different topics edits the digest.",
       inputSchema: {
         topics: z
@@ -233,7 +263,7 @@ export function register(server: McpServer): void {
           .min(1)
           .max(10)
           .describe(
-            "1 to 10 short, specific keyword phrases, such as 'speculative decoding' or 'KV cache eviction'. Phrases, not sentences.",
+            "1 to 10 keyword phrases of 1 to 3 words, such as 'speculative decoding' or 'KV cache eviction'. Not sentences.",
           ),
         cadence: z
           .enum(["daily", "weekly"])

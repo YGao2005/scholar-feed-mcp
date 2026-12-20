@@ -10,11 +10,11 @@
   next send and three sample papers, and saves nothing. With `confirm=true` it saves.
   Idempotent: the same topics change nothing, different topics edit the digest. Needs a
   signed-in account (an anonymous caller gets the usual sign-in steps before any request).
-  Plan-limit wording and links are relayed from the backend only, a 404 reads as "not
+  It relays the backend's send-schedule note and topic-email note, tells the agent to prefer 1 to 3 word topics and to suggest a broader phrase when a topic matched 1 paper or none. Plan-limit wording and links are relayed from the backend only (`over_limit_message`, `upgrade_url`), a 404 reads as "not
   available yet", and the 409 `email_disabled` message is relayed as sent. Sample titles and
   recaps sit inside the untrusted-content fence. Default toolset only; the v4 five-tool set is
   unchanged (`notebook` has no digest action). The tool count is now 28; the surface budget
-  ceiling went from 95,000 to 97,200 characters for it, and the tool-name grammar gained the
+  ceiling went from 95,000 to 97,400 characters for it, and the tool-name grammar gained the
   `setup_` prefix.
 - **Server instructions** mention the digest in one line (the `Trace how a technique
   evolved...` sentence it replaced repeated steps 2 and 3).

@@ -58,10 +58,11 @@ const PROTOCOL_VERSION = "2025-11-25";
  *     96,417  2026-09-03  declared n_authors (schema-sync found it returned but undeclared)
  *     93,214  2026-09-03  stopped re-documenting params in tool descriptions  (-20% overall)
  *     94,867  2026-12-19  (27 tools; the figure just before setup_digest)
- *     97,120  2026-12-19  28 tools: setup_digest added (+2,252 chars). The ceiling was raised from
- *                         95,000 to 97,200 for it ON PURPOSE; it is the one deliberate raise since the gate.
+ *     97,307  2026-12-19  28 tools: setup_digest added (+2,440 chars, 97,120 at first, +187 for the
+ *                         short-topic and broaden-when-thin guidance). The ceiling was raised from
+ *                         95,000 to 97,400 for it ON PURPOSE; it is the one deliberate raise since the gate.
  */
-const SURFACE_CEILING_CHARS = 97_200;
+const SURFACE_CEILING_CHARS = 97_400;
 
 /**
  * No single tool may dominate. search_papers is 11,649 chars — still the largest, and it has
