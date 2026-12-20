@@ -8,6 +8,21 @@
   The protected-resource metadata and the 401 challenge advertised `sf:*` scopes that the
   authorization server (Supabase Auth) does not accept. Both now ask for `email`.
 
+## [3.22.1] - 2026-12-19
+
+### Fixed
+
+- **A burst-limit 429 now reaches the agent in the backend's own words.** The per-minute
+  (`rate_limited`) and in-flight (`too_many_requests`) 429s were replaced with generic
+  client copy, so the backend's explanation that this is a short burst limit and not the
+  monthly quota, and the Pro-multiplier pricing link for free callers, never arrived. Both
+  codes are now relayed verbatim with `upgrade_url` resolved against the site origin, and
+  the `Retry-After` wait is appended unless the text already states it. A caller who sent
+  a key is never told to add one; an anonymous caller whose 429 carries no readable detail
+  still gets the add-a-key advice.
+- **The monthly-quota wall relays its credits link.** `buy_credits_url` is appended when the
+  detail does not already name it (same-origin only, never duplicated).
+
 ## [3.21.1] - 2026-12-06
 
 ### Fixed

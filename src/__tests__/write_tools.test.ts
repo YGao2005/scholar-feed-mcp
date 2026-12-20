@@ -453,7 +453,7 @@ describe("ask_library handler", () => {
 
   it("surfaces the quota { error, message } envelope verbatim", async () => {
     const message =
-      "Free accounts get 1 question/month. Upgrade to Pro — scholarfeed.org/upgrade";
+      "Free accounts get 1 question/month. Upgrade to Pro — scholarfeed.org/pricing";
     const { result } = await invoke(
       "ask_library",
       { question: "x".repeat(10), limit: 8 },
@@ -508,7 +508,7 @@ describe("find_gaps handler", () => {
 
   it("surfaces the pro_required envelope verbatim (free account)", async () => {
     const message =
-      "find_gaps is a Pro feature. Upgrade at scholarfeed.org/upgrade";
+      "find_gaps is a Pro feature. Upgrade at scholarfeed.org/pricing";
     const { result } = await invoke(
       "find_gaps",
       { topic: "agents", scope: "both", limit: 10 },
