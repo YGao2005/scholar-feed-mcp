@@ -290,7 +290,7 @@ function structuredBackendMessage(body: string): string | null {
  * Only ever called on a body that already qualified as a deliberate wall above, so
  * this cannot promote an internal error envelope into user-facing copy.
  */
-function withUpgradeUrl(human: string, raw: unknown): string {
+export function withUpgradeUrl(human: string, raw: unknown): string {
   if (typeof raw !== "string" || raw.length === 0) return human;
 
   // Resolve against our own origin and then require that origin EXACTLY. The value
@@ -447,6 +447,25 @@ function anonWallHowTo(body: string): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The sign-in guidance for a caller that sent NO credentials, or null when it has some.
+ * For tools that need an account and want to refuse BEFORE a request (and before the
+ * backend's 401, whose copy says the key is "invalid or revoked", which is wrong for a
+ * caller that never had one).
+ */
+export function signInGuidance(): string | null {
+  return isMissingCredentials() ? missingKeyRemedy() : null;
+}
+
+/**
+ * True for a process that has its own API key and no per-request context: the stdio
+ * transport. The remote transports are stateless and a Workers isolate is shared between
+ * callers, so anything counted per process is only sound here.
+ */
+export function isSignedInStdio(): boolean {
+  return !getCurrentCreds() && getApiKey() !== null;
 }
 
 function missingKeyRemedy(): string {

@@ -228,6 +228,17 @@ export function fencedWithNextSteps(result: unknown, kind: Affordance): string {
 }
 
 /**
+ * Append one trusted line to an already-built reply. Joins the existing next-steps block when
+ * there is one; otherwise opens its own, so the line never lands inside the untrusted fence.
+ */
+export function withNextStepLine(reply: string, extra: string): string {
+  if (!extra) return reply;
+  return reply.includes(HEADER)
+    ? `${reply}\n${extra}`
+    : `${reply}\n\n${HEADER}\n${extra}`;
+}
+
+/**
  * v4 (SF_TOOLSET=v4 | all) next-step hints. They name ONLY v4 tools, because under v4 the legacy
  * names do not exist and a hint that names one sends the agent to a call that cannot succeed.
  *

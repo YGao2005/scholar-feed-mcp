@@ -1,7 +1,7 @@
 /**
  * Which tool surface this process serves.
  *
- *   legacy  (default)  today's 27 tools. Behaviour is byte-identical to before SF_TOOLSET existed.
+ *   legacy  (default)  today's 28 tools. Behaviour is byte-identical to before SF_TOOLSET existed.
  *   v4                 the five-tool agent surface: search, read, query, prior_art, notebook.
  *   all                both. The v4 names never collide with a legacy name.
  *

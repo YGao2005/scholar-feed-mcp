@@ -35,7 +35,7 @@ Try asking: *"Search for recent papers on test-time compute scaling"*
 
 ### No Node.js? Use the hosted server
 
-The same 27 tools run at `https://mcp.scholarfeed.org/mcp` (Streamable HTTP). Nothing to install, and anonymous use needs no sign-in.
+The same 28 tools run at `https://mcp.scholarfeed.org/mcp` (Streamable HTTP). Nothing to install, and anonymous use needs no sign-in.
 
 | Client | How |
 |---|---|
@@ -180,7 +180,7 @@ mcpServers:
 
 Scholar Feed is a standard stdio MCP server, so any other MCP-compatible client works with the standard block too.
 
-## Available Tools (27)
+## Available Tools (28)
 
 ### Core Search & Discovery
 
@@ -233,6 +233,7 @@ These MUTATE or read the authenticated user's account. The core read/search tool
 | `update_watch` | Edit a watch in place: rename, change `novelty_min`, or retarget its structured `criteria` (clears pending hits). Address by name or id. | `name`, `watch_id`, `new_name`, `novelty_min`, `criteria`, `recency_days` |
 | `preview_watch` | Dry-run a structured `criteria` filter over recent papers without creating a watch; returns `match_count` and a `sample` to tune before saving. Read-only. | `criteria`, `recency_days` |
 | `delete_watch` | Delete a watch by name or id (idempotent). | `name`, `watch_id` |
+| `setup_digest` | Set up your email digest of new papers on topics you follow. `confirm=false` previews the topics and sample papers and saves nothing; `confirm=true` saves. Idempotent. Send topic keywords only. | `topics`, `cadence`, `confirm` |
 | `find_gaps` | "What am I missing?" for a collection or topic: foundational + frontier work you haven't saved (read-only, **Pro**). | `collection_name`, `collection_id`, `topic`, `scope`, `limit` |
 | `ask_library` | "Answer from my saved set": a cited synthesis over your library or one collection, grounded only in papers you've saved (read-only). The inverse of `find_gaps`. **Free 20/month, then Pro 200/day.** | `question`, `collection_name`, `collection_id`, `limit` |
 

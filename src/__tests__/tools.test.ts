@@ -52,6 +52,8 @@ const EXPECTED_TOOLS = [
   "ask_library",
   // DriftKB supersession check (read-only, anonymous-capable)
   "check_drift",
+  // v3.23 email digest setup (requires an account)
+  "setup_digest",
 ];
 
 /** Active tool source files that must never use console.log (corrupts stdio). */
@@ -104,7 +106,7 @@ describe("package.json", () => {
 });
 
 describe("tool registry", () => {
-  it("registers exactly the 27 tools", () => {
+  it("registers exactly the 28 tools", () => {
     const { server, tools } = makeFakeServer();
     registerAllTools(server);
     assert.deepStrictEqual(

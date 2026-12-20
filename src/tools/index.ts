@@ -41,18 +41,20 @@ import { register as registerGaps } from "./gaps.js";
 import { register as registerAskLibrary } from "./ask_library.js";
 import { register as registerNotes } from "./notes.js";
 import { register as registerCheckDrift } from "./check_drift.js";
+import { register as registerDigest } from "./digest.js";
 import { registerV4Tools } from "./v4/index.js";
 import { activeToolset } from "../toolset.js";
 
 /**
  * Register all Scholar Feed MCP tools on the provided server instance.
  *
- * Current surface (27 tools, since v3.15.0):
+ * Current surface (28 tools; setup_digest is the 28th):
  *   9 read/search tools (anonymous-capable, except embed_text which needs any account) +
  *   check_drift (DriftKB supersession check, anonymous-capable) + find_gaps
  *   (read-only gap analysis, Pro) + ask_library (cited synthesis over
- *   your saved set) + 15 library/collection/watch tools that operate on the
- *   authenticated user's account and require an SF_API_KEY:
+ *   your saved set) + setup_digest (email digest preview/save) + 15
+ *   library/collection/watch tools that operate on the authenticated user's account
+ *   and require an SF_API_KEY:
  *     library (5):     save_paper, unsave_paper, like_paper, list_library,
  *                      annotate_paper
  *     collections (4): list_collections, create_collection, add_to_collection,
@@ -61,7 +63,7 @@ import { activeToolset } from "../toolset.js";
  *                      preview_watch, delete_watch
  */
 export function registerAllTools(server: McpServer): void {
-  // SF_TOOLSET picks the surface at registration time: legacy (default, today's 27 tools,
+  // SF_TOOLSET picks the surface at registration time: legacy (default, today's 28 tools,
   // byte-identical), v4 (five tools), or all (both; the names never collide).
   const toolset = activeToolset();
   if (toolset !== "v4") registerLegacyTools(server);
@@ -85,4 +87,5 @@ function registerLegacyTools(server: McpServer): void {
   registerAskLibrary(server);
   registerNotes(server);
   registerCheckDrift(server);
+  registerDigest(server);
 }

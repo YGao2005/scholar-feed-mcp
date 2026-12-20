@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "scholar-feed-mcp",
   "display_name": "Scholar Feed",
-  "version": "3.22.1",
+  "version": "3.23.0",
   "description": "Semantic search, citation graph, full text, embeddings, and BibTeX export over 600,000+ CS/AI/ML papers.",
   "icon": "assets/icon-marketplace.png",
   "long_description": "Scholar Feed gives your AI assistant a research copilot over 600,000+ CS/AI/ML papers: semantic search, citation-graph traversal, co-author graphs, full-text extraction, foundational-lineage lookup, text embeddings, and saved libraries, collections, and standing watches. Works anonymously at 200 calls/month, or 500/month with a free API key.",
@@ -153,6 +153,10 @@
     {
       "name": "preview_watch",
       "description": "Dry-run a watch filter over recent papers without creating it (requires a key)."
+    },
+    {
+      "name": "setup_digest",
+      "description": "Preview or save an email digest of new papers on topics you follow (requires a key)."
     },
     {
       "name": "delete_watch",

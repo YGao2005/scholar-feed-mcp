@@ -37,6 +37,7 @@ import { makeFakeServer } from "./helpers.js";
  *   ask_       LLM synthesis over a scoped set (ask_library)
  *   create_ / update_ / delete_   lifecycle mutations
  *   annotate_  attach the caller's own judgement to a thing
+ *   setup_     one idempotent call that creates or edits a standing configuration (setup_digest)
  *
  * Deliberately absent: find_ (ambiguous between search and analysis) and check_ (ambiguous
  * between list and analysis). Those two are the source of the current confusion, so they
@@ -52,6 +53,10 @@ const APPROVED_PREFIXES = [
   "update_",
   "delete_",
   "annotate_",
+  // Widened on purpose for setup_digest (2026-12-19): one idempotent call that creates or
+  // edits the user's digest, so neither create_ nor update_ is true. Not an excuse for new
+  // verbs: add another prefix only with a reason stated here.
+  "setup_",
 ] as const;
 
 /**

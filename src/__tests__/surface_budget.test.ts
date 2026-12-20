@@ -16,6 +16,7 @@
  *
  *     25 -> 26   check_drift       2026-06-10
  *     26 -> 27   annotate_paper    2026-09-03
+ *     27 -> 28   setup_digest      2026-12-19
  *
  * This file is the missing counter-pressure, in the same spirit as the coverage floors in
  * `.c8rc.json`. It does not forbid growth; it forces growth to be a decision.
@@ -47,7 +48,7 @@ const PROTOCOL_VERSION = "2025-11-25";
  * against a description-only or schema-only figure; that mistake set this ceiling wrong on
  * the first attempt.
  *
- * Baseline history (27 tools throughout). ALL FIGURES ARE `JSON.stringify` CHARS, as this
+ * Baseline history (27 tools until 2026-12-19, 28 after). ALL FIGURES ARE `JSON.stringify` CHARS, as this
  * test counts them. Do not paste in a number measured with Python's `json.dumps`: its default
  * separators (`', '` / `': '`) plus `ensure_ascii` inflate the same payload by ~5%, which is
  * exactly how a "-24%" was reported for what is really -20%.
@@ -56,8 +57,12 @@ const PROTOCOL_VERSION = "2025-11-25";
  *     96,087  2026-09-03  removed descriptions of removed features
  *     96,417  2026-09-03  declared n_authors (schema-sync found it returned but undeclared)
  *     93,214  2026-09-03  stopped re-documenting params in tool descriptions  (-20% overall)
+ *     94,867  2026-12-19  (27 tools; the figure just before setup_digest)
+ *     97,307  2026-12-19  28 tools: setup_digest added (+2,440 chars, 97,120 at first, +187 for the
+ *                         short-topic and broaden-when-thin guidance). The ceiling was raised from
+ *                         95,000 to 97,400 for it ON PURPOSE; it is the one deliberate raise since the gate.
  */
-const SURFACE_CEILING_CHARS = 95_000;
+const SURFACE_CEILING_CHARS = 97_400;
 
 /**
  * No single tool may dominate. search_papers is 11,649 chars — still the largest, and it has
