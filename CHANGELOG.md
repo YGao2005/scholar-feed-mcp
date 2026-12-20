@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.23.0] - 2026-12-20
+
 ### Added
 
 - **`setup_digest`: set up the email digest in one call from an agent.** Takes `topics`
