@@ -206,7 +206,22 @@ const ACTIONABLE_PROBLEM_CODES = new Set([
   // forbids for a catch-all code in a backend this repo does not own. Listed now so the
   // copy flows verbatim the moment the backend gives this wall its own code.
   "sections_required",
+  // The two burst 429s (backend api/errors.py). The backend now writes their `detail`
+  // itself: it says the limit is a short per-minute / in-flight BURST limit and NOT the
+  // monthly quota, gives the wait, and for free callers names the Pro multiplier with a
+  // pricing link (plus `upgrade_url`). Both were missing here, so the client replaced
+  // that text with its own generic copy and dropped the link. Retry-After is appended
+  // in buildApiError (see BURST_LIMIT_CODES). When the body carries no readable detail
+  // these codes still fall through to the status-based copy in `case 429`.
+  "rate_limited",
+  "too_many_requests",
 ]);
+
+/**
+ * 429 codes that are short burst limits, not a quota. Their wait is the Retry-After
+ * header (whole seconds), which the backend's detail may or may not repeat.
+ */
+const BURST_LIMIT_CODES = new Set(["rate_limited", "too_many_requests"]);
 
 // NOTE: deliberately NOT a suffix rule (`code.endsWith("_limit")` etc.). A pattern
 // match is fail-OPEN for exactly the reason the allowlist exists — it would auto-admit
@@ -223,7 +238,7 @@ const PRO_GATE_CODES = new Set(["pro_required"]);
  *
  *  1. `{ error, message }` — a raw JSONResponse business-rule wall, e.g. a
  *     quota/cap hit that carries an upgrade prompt ("Free tier includes 1
- *     watch. Pro lets you track more — scholarfeed.org/upgrade").
+ *     watch. Pro lets you track more — scholarfeed.org/pricing").
  *  2. `{ code, detail }` — the backend's RFC-9457 problem+json envelope, which
  *     every `HTTPException` is re-rendered into: the raiser's `message` becomes
  *     `detail`. Without this case those gates (find_gaps' `pro_required`, and
@@ -250,7 +265,13 @@ function structuredBackendMessage(body: string): string | null {
       typeof rec.detail === "string" &&
       ACTIONABLE_PROBLEM_CODES.has(rec.code)
     ) {
-      return withUpgradeUrl(rec.detail, rec.upgrade_url);
+      // The monthly-quota wall may carry `buy_credits_url` as well. The backend usually
+      // writes that link into `detail` already (withUpgradeUrl then adds nothing); the
+      // field is the fallback for a detail that does not name it.
+      return withUpgradeUrl(
+        withUpgradeUrl(rec.detail, rec.upgrade_url),
+        rec.buy_credits_url,
+      );
     }
   } catch {
     // Body isn't JSON — fall through to the status-based messages.
@@ -607,6 +628,30 @@ function retryAfterSeconds(response: Response): number | null {
   return Number.isInteger(n) && n >= 1 && n <= 3600 ? n : null;
 }
 
+/**
+ * "Retry after about Ns." for a burst-limit 429, or null. Only for BURST_LIMIT_CODES: a
+ * quota wall's Retry-After is the seconds to the month's reset (out of range, ignored),
+ * and the anonymous walls carry their own wait in the copy. Skipped when the backend's
+ * text already states that same number of seconds, so the wait is never printed twice.
+ */
+function burstRetryHint(
+  response: Response,
+  body: string,
+  message: string,
+): string | null {
+  if (response.status !== 429) return null;
+  const code = problemParts(429, body).code;
+  if (code === null || !BURST_LIMIT_CODES.has(code)) return null;
+  const wait = retryAfterSeconds(response);
+  if (wait === null) return null;
+  const alreadyStated = new RegExp(
+    `\\b${wait}\\s*(s|sec|secs|seconds?)\\b`,
+    "i",
+  );
+  if (alreadyStated.test(message)) return null;
+  return `Retry after about ${wait}s.`;
+}
+
 class ScholarFeedClient {
   /**
    * GET with flat query params. Throws Error on non-2xx response or timeout.
@@ -804,7 +849,11 @@ class ScholarFeedClient {
     const structured = structuredBackendMessage(body);
     if (structured) {
       const howTo = anonWallHowTo(body);
-      throw new Error(howTo ? `${structured} ${howTo}` : structured);
+      const retry = burstRetryHint(response, body, structured);
+      const parts = [structured, retry, howTo].filter(
+        (p): p is string => p !== null,
+      );
+      throw new Error(parts.join(" "));
     }
 
     switch (response.status) {

@@ -137,10 +137,10 @@ describe("client error mapping", () => {
     });
   });
 
-  it("keeps the generic copy for status-derived 429 codes, but surfaces the anon-cap one", async () => {
-    // rate_limited / too_many_requests are derived from the status, so their detail
-    // adds nothing — keep the actionable generic copy. anon_daily_limit is a
-    // hand-authored detail that names the actual cap, so it should win.
+  it("relays the backend's own detail for a coded burst 429, and still surfaces the anon-cap one", async () => {
+    // rate_limited / too_many_requests used to be replaced by client-written copy. The
+    // backend now writes their detail (burst limit, not the monthly quota, the wait, the
+    // Pro multiplier), so it is relayed as written. anon_daily_limit works the same way.
     await withStub(
       {
         status: 429,
@@ -152,14 +152,9 @@ describe("client error mapping", () => {
       },
       {},
       async () => {
-        // Deliberately changed from "Add an API key for higher limits": the per-minute
-        // limit is the same number with or without a key (backend public.py limits are
-        // static strings, keyed per caller), so that sentence sent users to sign up for
-        // something that cannot help.
         await assert.rejects(client.get("/x"), (err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
-          assert.match(msg, /per minute/);
-          assert.match(msg, /signing up will not lift it/);
+          assert.match(msg, /Rate limit exceeded: 30 per 1 minute/);
           assert.doesNotMatch(msg, /Add an API key/);
           return true;
         });
@@ -201,7 +196,7 @@ describe("client error mapping", () => {
     const body = JSON.stringify({
       error: "watch_limit",
       message:
-        "Free tier includes 1 watch. Pro lets you track more — scholarfeed.org/upgrade",
+        "Free tier includes 1 watch. Pro lets you track more — scholarfeed.org/pricing",
       limit: 1,
     });
     await withStub({ status: 403, body }, {}, async () => {
@@ -707,14 +702,17 @@ describe("client error mapping — the backend's explanation reaches the agent",
 });
 
 describe("client 429 copy", () => {
-  const limited = (retryAfter?: string) => ({
+  const KEY = "sf_live_SECRETKEYVALUE123";
+  const PRICING = "https://www.scholarfeed.org/pricing";
+  const FREE_BURST =
+    "Rate limit exceeded: 30 per 1 minute. This is a short burst limit, not your " +
+    "monthly quota, and it clears on its own. Pro accounts get 3x this limit: " +
+    PRICING;
+
+  const respondWith = (json: Record<string, unknown>, retryAfter?: string) => ({
     respond: () => ({
       status: 429,
-      json: {
-        status: 429,
-        code: "rate_limited",
-        detail: "Rate limit exceeded: 30 per 1 minute",
-      },
+      json: { status: 429, ...json },
       headers: (retryAfter ? { "retry-after": retryAfter } : {}) as Record<
         string,
         string
@@ -722,48 +720,161 @@ describe("client 429 copy", () => {
     }),
   });
 
-  it("does NOT tell a caller who already sent a key to add one", async () => {
-    await withStub(limited("42"), { SF_API_KEY: "sf_ok" }, async () => {
+  /** Old-backend shape: a coded burst 429 whose body carries NO readable detail. */
+  const limited = (retryAfter?: string) =>
+    respondWith({ code: "rate_limited" }, retryAfter);
+
+  const errorFor = async (
+    opts: Parameters<typeof stubFetch>[0],
+    env: Record<string, string | undefined>,
+  ): Promise<string> => {
+    let msg = "";
+    await withStub(opts, env, async () => {
       await assert.rejects(client.get("/x"), (err: unknown) => {
-        const msg = err instanceof Error ? err.message : String(err);
-        assert.doesNotMatch(msg, /Add an API key|get one free/i);
-        assert.match(msg, /already sent/);
-        assert.match(msg, /30 per 1 minute/);
-        assert.match(msg, /Retry after about 42s/);
+        msg = err instanceof Error ? err.message : String(err);
         return true;
       });
     });
+    return msg;
+  };
+
+  const linkCount = (msg: string, pattern: RegExp): number =>
+    (msg.match(pattern) ?? []).length;
+
+  it("keyed burst 429: relays the backend detail and upgrade link once, never says to add a key", async () => {
+    const msg = await errorFor(
+      respondWith(
+        { code: "rate_limited", detail: FREE_BURST, upgrade_url: "/pricing" },
+        "12",
+      ),
+      { SF_API_KEY: KEY },
+    );
+    assert.ok(msg.startsWith(FREE_BURST), msg);
+    assert.match(msg, /short burst limit, not your monthly quota/);
+    assert.match(msg, /Pro accounts get 3x/);
+    // The link is in detail AND in upgrade_url: it must appear exactly once.
+    assert.strictEqual(linkCount(msg, /scholarfeed\.org\/pricing/g), 1, msg);
+    // The detail does not give the wait, so the header's value is appended.
+    assert.match(msg, /Retry after about 12s\./);
+    assert.doesNotMatch(msg, /add an api key|get one free|already sent/i);
+    assert.doesNotMatch(msg, /ref=mcpwall|api-keys/);
+    assert.doesNotMatch(msg, /sf_live_|SECRETKEYVALUE/); // a key is never printed
   });
 
-  it("does not call an in-flight-cap 429 a per-minute limit (keyed caller)", async () => {
-    // api/errors.py: any 429 that is not quota_exceeded / anon_daily_limit becomes
-    // `too_many_requests` — e.g. rate_limit.py's per-account in-flight cap. A window
-    // sentence ("wait for the window to reset") would be false for it.
-    await withStub(
-      {
-        respond: () => ({
-          status: 429,
-          json: {
-            status: 429,
-            code: "too_many_requests",
-            detail:
-              "Too many concurrent requests for this account. Please retry shortly.",
-          },
-          headers: { "retry-after": "1" },
-        }),
-      },
-      { SF_API_KEY: "sf_ok" },
-      async () => {
-        await assert.rejects(client.get("/x"), (err: unknown) => {
-          const msg = err instanceof Error ? err.message : String(err);
-          assert.match(msg, /Too many concurrent requests for this account/);
-          assert.match(msg, /already sent/);
-          assert.doesNotMatch(msg, /per-minute|window|Add an API key/i);
-          assert.match(msg, /Retry after about 1s/);
-          return true;
-        });
-      },
+  it("does not print the wait twice when the backend detail already states it", async () => {
+    const msg = await errorFor(
+      respondWith(
+        {
+          code: "rate_limited",
+          detail:
+            "Rate limit exceeded: 30 per 1 minute. This is a burst limit, not the monthly quota. Retry in 12 seconds.",
+        },
+        "12",
+      ),
+      { SF_API_KEY: KEY },
     );
+    assert.match(msg, /Retry in 12 seconds/);
+    assert.doesNotMatch(msg, /Retry after about/);
+    // 112 is a different number: a longer wait that merely contains "12" still gets the hint.
+    const other = await errorFor(
+      respondWith(
+        { code: "rate_limited", detail: "Burst limit. Retry in 112 seconds." },
+        "12",
+      ),
+      { SF_API_KEY: KEY },
+    );
+    assert.match(other, /Retry after about 12s\./);
+  });
+
+  it("unkeyed burst 429: relays the backend detail, keeps the wait, adds no signup copy of its own", async () => {
+    const msg = await errorFor(
+      respondWith(
+        { code: "rate_limited", detail: FREE_BURST, upgrade_url: "/pricing" },
+        "7",
+      ),
+      {},
+    );
+    assert.ok(msg.startsWith(FREE_BURST), msg);
+    assert.match(msg, /Retry after about 7s\./);
+    assert.strictEqual(linkCount(msg, /https:\/\/\S+/g), 1, msg);
+    assert.doesNotMatch(msg, /signing up will not lift it|ref=mcpwall/);
+  });
+
+  it("in-flight too_many_requests (keyed): relays the detail with the 1s retry, no per-minute claim", async () => {
+    const detail =
+      "Too many concurrent requests for this account: this is an in-flight cap, not your monthly quota. Wait for a call to finish.";
+    const msg = await errorFor(
+      respondWith({ code: "too_many_requests", detail }, "1"),
+      { SF_API_KEY: KEY },
+    );
+    assert.ok(msg.startsWith(detail), msg);
+    assert.match(msg, /Retry after about 1s\./);
+    assert.doesNotMatch(msg, /per-minute|window|add an api key|already sent/i);
+    assert.doesNotMatch(msg, /sf_live_|SECRETKEYVALUE/);
+  });
+
+  describe("monthly quota wall", () => {
+    const CREDITS = "https://www.scholarfeed.org/developers#credits";
+    const wall = (extra: Record<string, unknown>) =>
+      respondWith(
+        {
+          code: "quota_exceeded",
+          scope: "account",
+          upgrade_url: "/pricing",
+          ...extra,
+        },
+        "100000", // seconds to the monthly reset: out of range, must be ignored
+      );
+
+    it("relays the credits sentence verbatim and does not duplicate its link", async () => {
+      const detail =
+        "Monthly request quota reached (500/500 calls this month, resets 2027-01-01). " +
+        `Buy credits to keep going: ${CREDITS}, or upgrade at ${PRICING}.`;
+      const msg = await errorFor(wall({ detail, buy_credits_url: CREDITS }), {
+        SF_API_KEY: KEY,
+      });
+      assert.strictEqual(msg, detail);
+      assert.strictEqual(linkCount(msg, /developers#credits/g), 1, msg);
+      assert.doesNotMatch(msg, /Retry after/);
+      assert.doesNotMatch(msg, /sf_live_|SECRETKEYVALUE/);
+    });
+
+    it("adds buy_credits_url only when the detail does not carry it, and only on our origin", async () => {
+      const detail =
+        "Monthly request quota reached (500/500 calls this month).";
+      const added = await errorFor(
+        wall({ detail, buy_credits_url: "/developers#credits" }),
+        { SF_API_KEY: KEY },
+      );
+      assert.match(
+        added,
+        /\(https:\/\/www\.scholarfeed\.org\/developers#credits\)/,
+      );
+      const foreign = await errorFor(
+        wall({ detail, buy_credits_url: "https://evil.example/buy" }),
+        { SF_API_KEY: KEY },
+      );
+      assert.doesNotMatch(foreign, /evil\.example/);
+    });
+  });
+
+  it("falls back to the status copy when a burst code carries no detail (keyed)", async () => {
+    const msg = await errorFor(limited("42"), { SF_API_KEY: KEY });
+    assert.doesNotMatch(msg, /Add an API key|get one free/i);
+    assert.match(msg, /already sent/);
+    assert.match(msg, /per-minute/);
+    assert.match(msg, /Retry after about 42s/);
+    assert.doesNotMatch(msg, /sf_live_|SECRETKEYVALUE/);
+  });
+
+  it("falls back to the in-flight copy when too_many_requests carries no detail (keyed)", async () => {
+    const msg = await errorFor(
+      respondWith({ code: "too_many_requests" }, "1"),
+      { SF_API_KEY: KEY },
+    );
+    assert.match(msg, /already sent/);
+    assert.doesNotMatch(msg, /per-minute|window|Add an API key/i);
+    assert.match(msg, /Retry after about 1s/);
   });
 
   it("gives a keyed 429 with no readable envelope neutral copy (e.g. an edge page)", async () => {
