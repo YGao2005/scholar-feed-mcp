@@ -117,8 +117,8 @@ function sampleBlock(samples: unknown[]): string {
     const r = rec(s);
     const bits = [
       r.arxiv_id ? `arXiv ${str(r.arxiv_id)}` : "",
-      r.impact !== undefined && r.impact !== null
-        ? `impact ${String(r.impact)}`
+      typeof r.impact === "number" && Number.isFinite(r.impact)
+        ? `impact ${Math.round(r.impact)}`
         : "",
       r.topic ? `topic: ${str(r.topic)}` : "",
     ].filter(Boolean);

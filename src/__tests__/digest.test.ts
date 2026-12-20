@@ -318,6 +318,27 @@ describe("setup_digest: preview then confirm", () => {
     assert.match(outside, /Next step:/);
   });
 
+  it("rounds impact to a whole number and leaves it out when it is missing", async () => {
+    const { result } = await run(
+      { topics: ["a topic"] },
+      {
+        json: {
+          ...PREVIEW,
+          sample_papers: [
+            { ...SAMPLES[0], impact: 99.3311 },
+            { ...SAMPLES[1], impact: 99.5 },
+            { ...SAMPLES[2], impact: null },
+          ],
+        },
+      },
+    );
+    const t = textOf(result);
+    assert.match(t, /\(arXiv 2612\.00001, impact 99, topic/);
+    assert.match(t, /\(arXiv 2612\.00002, impact 100, topic/);
+    assert.doesNotMatch(t, /impact 99\.|impact null/);
+    assert.match(t, /\(arXiv 2612\.00003, topic/);
+  });
+
   it("shows at most 3 samples", async () => {
     const many = {
       ...PREVIEW,
