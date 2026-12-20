@@ -11,7 +11,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { client } from "../client.js";
-import { fencedWithNextSteps } from "./_affordances.js";
+import { fencedWithNextSteps, withNextStepLine } from "./_affordances.js";
+import { digestHint } from "./_digest_hint.js";
 import { asStructuredObject, papersOutput } from "./_output.js";
 
 export function register(server: McpServer): void {
@@ -266,7 +267,10 @@ export function register(server: McpServer): void {
           content: [
             {
               type: "text" as const,
-              text: fencedWithNextSteps(result, "search"),
+              text: withNextStepLine(
+                fencedWithNextSteps(result, "search"),
+                digestHint(),
+              ),
             },
           ],
           structuredContent: asStructuredObject(result),

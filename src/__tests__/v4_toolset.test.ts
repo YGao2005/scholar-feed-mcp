@@ -54,6 +54,7 @@ const LEGACY_NAMES = [
   "find_gaps",
   "ask_library",
   "check_drift",
+  "setup_digest",
 ];
 
 /** Capabilities that are deliberately NOT in v4 (spec: "Out of v4"). */
@@ -64,6 +65,8 @@ const OUT_OF_V4 = [
   "ask_library",
   "embed_text",
   "co_author_graph",
+  // Email digest setup: notebook has no digest action, and v4 stays at five tools.
+  "setup_digest",
 ];
 
 const V4 = [...V4_TOOL_NAMES] as string[];
@@ -83,10 +86,10 @@ function names(toolset: string | undefined): string[] {
 }
 
 describe("SF_TOOLSET selects the surface", () => {
-  it("defaults to legacy: exactly today's 27 tools, no v4 tool", () => {
+  it("defaults to legacy: exactly today's 28 tools, no v4 tool", () => {
     const got = names(undefined);
     assert.deepStrictEqual([...got].sort(), [...LEGACY_NAMES].sort());
-    assert.equal(got.length, 27);
+    assert.equal(got.length, 28);
   });
 
   it("legacy, empty and whitespace all mean legacy", () => {
@@ -149,7 +152,7 @@ describe("SF_TOOLSET selects the surface", () => {
     const b = names("legacy");
     delete process.env.SF_TOOLSET;
     assert.equal(a.length, 5);
-    assert.equal(b.length, 27);
+    assert.equal(b.length, 28);
   });
 });
 

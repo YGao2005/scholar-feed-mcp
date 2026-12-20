@@ -4,7 +4,7 @@
  * Directory submission (Anthropic Connectors / OpenAI) REQUIRES every tool to
  * carry a human-readable `title` plus `readOnlyHint`/`destructiveHint`
  * annotations. These tests register the real tools on the fake server and assert
- * that all 27 are present, each has a non-empty title, the hints match the
+ * that all 28 are present, each has a non-empty title, the hints match the
  * locked M2 table (spec §6 / DECISIONS), and every tool name is within the MCP
  * 64-char name budget.
  */
@@ -43,6 +43,7 @@ const WRITE_NON_DESTRUCTIVE_TOOLS = [
   "add_to_collection",
   "create_watch",
   "update_watch",
+  "setup_digest",
 ] as const;
 
 const DESTRUCTIVE_TOOLS = [
@@ -72,9 +73,9 @@ function toolFor(name: string): CapturedTool {
 }
 
 describe("tool registry surface", () => {
-  it("registers exactly the 27 expected tools", () => {
-    assert.strictEqual(TOOLS.size, 27);
-    assert.strictEqual(ALL_TOOLS.length, 27);
+  it("registers exactly the 28 expected tools", () => {
+    assert.strictEqual(TOOLS.size, 28);
+    assert.strictEqual(ALL_TOOLS.length, 28);
     for (const name of ALL_TOOLS) {
       assert.ok(TOOLS.has(name), `expected tool "${name}" to be registered`);
     }

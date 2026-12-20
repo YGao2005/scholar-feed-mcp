@@ -155,6 +155,10 @@
       "description": "Dry-run a watch filter over recent papers without creating it (requires a key)."
     },
     {
+      "name": "setup_digest",
+      "description": "Preview or save an email digest of new papers on topics you follow (requires a key)."
+    },
+    {
       "name": "delete_watch",
       "description": "Delete a watch (requires a key)."
     }

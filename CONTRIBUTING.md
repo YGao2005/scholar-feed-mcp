@@ -37,11 +37,11 @@ src/
 ### Adding a New Tool
 
 **First ask whether it should be a tool at all.** Every tool is loaded into *every*
-session's context by `tools/list` — currently ~24k tokens for 27 tools — whether that
+session's context by `tools/list` — currently ~24k tokens for 28 tools — whether that
 session uses it or not. A new capability is usually better as a new **parameter on an
 existing tool**: `search_papers` already absorbed three former tools this way
-(`anchor_paper_id`, `scope_to_citations_of`, `sort='trending'`). Eleven of the 27 tools
-logged zero calls over 14 days, so the default assumption should be that a 28th will too.
+(`anchor_paper_id`, `scope_to_citations_of`, `sort='trending'`). Eleven of the first 27 tools
+logged zero calls over 14 days, so the default assumption should be that a 29th will too.
 
 If it really is a new tool:
 

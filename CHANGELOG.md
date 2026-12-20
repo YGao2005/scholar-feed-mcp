@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`setup_digest`: set up the email digest in one call from an agent.** Takes `topics`
+  (1 to 10 short keyword phrases), `cadence` (`daily` default, or `weekly`) and `confirm`
+  (default `false`). With `confirm=false` it previews the topics, where the email goes, the
+  next send and three sample papers, and saves nothing. With `confirm=true` it saves.
+  Idempotent: the same topics change nothing, different topics edit the digest. Needs a
+  signed-in account (an anonymous caller gets the usual sign-in steps before any request).
+  Plan-limit wording and links are relayed from the backend only, a 404 reads as "not
+  available yet", and the 409 `email_disabled` message is relayed as sent. Sample titles and
+  recaps sit inside the untrusted-content fence. Default toolset only; the v4 five-tool set is
+  unchanged (`notebook` has no digest action). The tool count is now 28; the surface budget
+  ceiling went from 95,000 to 97,200 characters for it, and the tool-name grammar gained the
+  `setup_` prefix.
+- **Server instructions** mention the digest in one line (the `Trace how a technique
+  evolved...` sentence it replaced repeated steps 2 and 3).
+- **Optional search hint, off by default.** With `SF_DIGEST_HINT=1`, a signed-in stdio
+  session gets one `next_step` line after its 3rd `search_papers` call, once per session, if
+  the account has no watches and no digest. The status check runs in the background with a
+  1.5 second limit and can never delay or fail a search. A backend that does not yet send
+  `has_watches` leaves the hint off. The remote endpoint is not covered: it is stateless.
+
 ### Fixed
 
 - **Signing in through the remote connector failed with `unsupported scope: sf:read`.**
