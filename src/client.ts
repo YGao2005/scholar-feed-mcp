@@ -232,6 +232,18 @@ const BURST_LIMIT_CODES = new Set(["rate_limited", "too_many_requests"]);
 /** The subset of the above that means "authenticated fine, but this needs Pro". */
 const PRO_GATE_CODES = new Set(["pro_required"]);
 
+/** The short machine code from an error body, for logs. Anything else is dropped. */
+export function errorCode(body: string): string {
+  try {
+    const rec = JSON.parse(body) as Record<string, unknown> | null;
+    const code = rec?.code ?? rec?.error;
+    if (typeof code === "string" && /^[a-z0-9_]{1,48}$/i.test(code)) return code;
+  } catch {
+    // Not JSON: nothing safe to log.
+  }
+  return "-";
+}
+
 /**
  * Surface a deliberate, user-facing error envelope from the backend.
  *
@@ -872,7 +884,7 @@ class ScholarFeedClient {
 
   /**
    * Map HTTP error responses to actionable error messages.
-   * Logs full body to stderr for debugging; throws a clean message.
+   * Logs status and error code to stderr; throws a clean message.
    */
   private async throwApiError(response: Response): Promise<never> {
     try {
@@ -889,7 +901,8 @@ class ScholarFeedClient {
 
   private async buildApiError(response: Response): Promise<never> {
     const body = await response.text();
-    console.error(`[client] API error ${response.status}:`, body.slice(0, 500));
+    // Status and error code only: bodies can carry paper ids, request ids and session fragments.
+    console.error(`[client] API error ${response.status} code=${errorCode(body)}`);
 
     // A deliberate envelope ({ error, message } or a coded problem+json detail —
     // e.g. a quota/cap wall with an upgrade prompt) wins over the generic

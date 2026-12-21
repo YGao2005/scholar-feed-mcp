@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.24.0] - 2026-12-21
+
 ### Changed
 
 - **Account tools called without credentials now answer with sign-in steps for the client in
@@ -14,6 +16,11 @@
   signed in yes/no, client family, outcome and HTTP status. No arguments, ids, tokens or IPs.
 - **Lazy sign-in, off by default** (`SF_MCP_LAZY_SIGNIN=1`): a tokenless account-tool call gets
   401 + `WWW-Authenticate` so the client can start OAuth. Everything else stays anonymous.
+
+### Fixed
+
+- **API errors log the status and error code only**, no longer the first 500 characters of the
+  response body.
 
 ## [3.23.0] - 2026-12-20
 
