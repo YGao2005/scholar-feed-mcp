@@ -126,8 +126,23 @@ describe("client URL building", () => {
 
 describe("client error mapping", () => {
   it("maps 401 to an actionable auth message", async () => {
+    await withStub(
+      { status: 401, body: "unauthorized" },
+      { SF_API_KEY: "sf_revoked" },
+      async () => {
+        await assert.rejects(client.get("/x"), /Authentication failed/);
+      },
+    );
+  });
+
+  it("does not call a key invalid when none was sent (anonymous 401)", async () => {
     await withStub({ status: 401, body: "unauthorized" }, {}, async () => {
-      await assert.rejects(client.get("/x"), /Authentication failed/);
+      await assert.rejects(client.get("/x"), (err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        assert.match(msg, /needs a Scholar Feed account/);
+        assert.doesNotMatch(msg, /invalid|revoked/);
+        return true;
+      });
     });
   });
 
@@ -435,7 +450,7 @@ describe("client error mapping", () => {
           assert.match(msg, /SF_API_KEY/);
           assert.match(msg, /scholarfeed\.org\/settings/);
           assert.match(msg, /restart/i);
-          assert.match(msg, /Do NOT retry/);
+          assert.match(msg, /Do not retry/);
           return true;
         });
       },
@@ -453,7 +468,7 @@ describe("client error mapping", () => {
           await assert.rejects(client.get("/library"), (err: unknown) => {
             const msg = err instanceof Error ? err.message : String(err);
             assert.match(msg, /Authorization: Bearer sf_/);
-            assert.match(msg, /Do NOT retry/);
+            assert.match(msg, /Do not retry/);
             assert.doesNotMatch(msg, /SF_API_KEY/);
             return true;
           });
@@ -477,7 +492,7 @@ describe("client error mapping", () => {
           // Names a concrete non-Pro fallback so the agent can keep working.
           assert.match(msg, /search_papers/);
           // Must NOT tell a correctly-configured caller to go set a key.
-          assert.doesNotMatch(msg, /No API key was sent/);
+          assert.doesNotMatch(msg, /needs a Scholar Feed account/);
           return true;
         });
       },
@@ -501,7 +516,7 @@ describe("client error mapping", () => {
             const msg = err instanceof Error ? err.message : String(err);
             assert.doesNotMatch(msg, /is valid/);
             assert.doesNotMatch(msg, /pricing/);
-            assert.doesNotMatch(msg, /No API key was sent/);
+            assert.doesNotMatch(msg, /needs a Scholar Feed account/);
             assert.match(msg, /revoked|plan or role|WAF/);
             return true;
           });
@@ -525,7 +540,7 @@ describe("client error mapping", () => {
       async () => {
         await assert.rejects(client.get("/public/papers"), (err: unknown) => {
           const msg = err instanceof Error ? err.message : String(err);
-          assert.doesNotMatch(msg, /No API key was sent/);
+          assert.doesNotMatch(msg, /needs a Scholar Feed account/);
           assert.doesNotMatch(msg, /Set SF_API_KEY/);
           return true;
         });
@@ -1027,7 +1042,7 @@ describe("anonymous wall wording for Claude connector callers", () => {
         async () => {
           await assert.rejects(client.get("/x"), (err: unknown) => {
             const msg = err instanceof Error ? err.message : String(err);
-            assert.match(msg, /Connectors > Scholar Feed/);
+            assert.match(msg, /Customize > Connectors in Claude/);
             assert.match(msg, /Connect/);
             assert.doesNotMatch(msg, /Authorization: Bearer/);
             return true;

@@ -2085,8 +2085,8 @@ describe("notebook", () => {
     const legacy = await call(legacyConn, "list_library", {});
     await legacyConn.close();
     assert.equal(v4.isError, true);
-    assert.match(v4.text, /No API key was sent/);
-    assert.match(v4.text, /Do NOT retry this call until the key is set/);
+    assert.match(v4.text, /no API key is set/);
+    assert.match(v4.text, /Do not retry this tool until the key is set/);
     assert.equal(
       v4.text,
       legacy.text,

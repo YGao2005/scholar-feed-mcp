@@ -45,6 +45,8 @@ import {
 import { faviconArrayBuffer } from "./favicon-asset.js";
 import { handleDiscovery } from "./discovery.js";
 import { runWithCreds } from "./http/credentials.js";
+import { lazySignInEnabled, signInChallenge } from "./http/lazy-signin.js";
+import { startRequestLog, type RequestLog } from "./http/request-log.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
   buildProtectedResourceMetadata,
@@ -107,6 +109,8 @@ const CONFIG_ENV_KEYS = [
   "SF_MCP_ICON_URL",
   // Which tool surface to serve: legacy (default) | v4 | all. Static config, same for every tenant.
   "SF_TOOLSET",
+  // Lazy sign-in (401 on tokenless account-tool calls). Off unless set.
+  "SF_MCP_LAZY_SIGNIN",
 ] as const;
 
 /** The env bag Cloudflare hands to fetch(). Only string config vars matter here. */
@@ -300,6 +304,16 @@ async function handleMcpPost(
   verifier: OAuthTokenVerifier,
   resolver: CredentialResolver,
 ): Promise<Response> {
+  // Read a copy: the transport needs the original body. A body that is not JSON logs nothing.
+  const body: unknown = await request
+    .clone()
+    .json()
+    .catch(() => null);
+  const log: RequestLog = startRequestLog(
+    body,
+    request.headers.get("user-agent"),
+  );
+
   // Resolve creds BEFORE building the server so a 401/501 short-circuits without
   // standing up an McpServer + transport for a request we will not serve. The
   // sf_/anonymous/JWT/401/501 decision is the SAME framework-neutral function the
@@ -313,17 +327,60 @@ async function handleMcpPost(
     );
   } catch (err) {
     console.error("[worker] error resolving request creds:", err);
+    log.flush(false, 500, "server_error");
     return jsonRpcError(500, -32603, "Internal server error");
   }
 
   if (resolution.kind === "unauthorized") {
     // Invalid / unverifiable OAuth token: 401 + WWW-Authenticate challenge.
+    log.flush(false, 401, "invalid_token");
     return unauthorizedResponse();
   }
 
   if (resolution.kind === "not-configured") {
     // Token verified, but no backend credential model yet (open decision #8).
+    log.flush(false, 501, "not_configured");
     return jsonRpcError(501, -32002, resolution.message);
+  }
+
+  const signedIn = resolution.creds.apiKey !== null;
+  // Forward the END CALLER's IP so the backend keys anonymous rate limits and
+  // analytics per caller. CF-Connecting-IP is set by Cloudflare at the edge and
+  // cannot be spoofed by the client, so it is safe to trust here; the backend
+  // additionally requires a matching X-Proxy-Secret before honoring it, and
+  // client.ts sends neither header unless BOTH are present.
+  // Attribution (backend mig 174). `?src=` rides on the connect URL, which the
+  // MCP Streamable-HTTP client stores verbatim and re-POSTs on EVERY message —
+  // so unlike clientInfo (which this stateless server cannot see past the
+  // initialize POST) it is present on every call for the life of the install.
+  // Untrusted: it does NOT pass the Origin/Host rebinding guards, so the backend
+  // allowlists it. User-Agent stands in for the client name here for the same
+  // stateless reason.
+  const creds = {
+    ...resolution.creds,
+    clientIp: request.headers.get("CF-Connecting-IP"),
+    src: new URL(request.url).searchParams.get("src"),
+    client: request.headers.get("user-agent"),
+  };
+
+  if (lazySignInEnabled()) {
+    const challenge = signInChallenge(
+      request.headers.get("authorization") ?? undefined,
+      body,
+      creds,
+    );
+    if (challenge) {
+      log.flush(false, 401, "sign_in_challenge");
+      return jsonResponse(
+        401,
+        {
+          jsonrpc: "2.0",
+          error: { code: -32001, message: challenge.message },
+          id: challenge.id,
+        },
+        { "WWW-Authenticate": bearerChallenge() },
+      );
+    }
   }
 
   const server = new McpServer(buildServerInfo(version), {
@@ -353,34 +410,17 @@ async function handleMcpPost(
 
   let response: Response;
   try {
+    log.observe(transport);
     await server.connect(transport);
     // Bind the per-request creds for the whole handleRequest -> tool -> client
     // chain via AsyncLocalStorage, then let the transport drive the Response.
     // handleRequest reads the body off the Request itself (no parsedBody passed).
-    // Forward the END CALLER's IP so the backend keys anonymous rate limits and
-    // analytics per caller. CF-Connecting-IP is set by Cloudflare at the edge and
-    // cannot be spoofed by the client, so it is safe to trust here; the backend
-    // additionally requires a matching X-Proxy-Secret before honoring it, and
-    // client.ts sends neither header unless BOTH are present.
-    // Attribution (backend mig 174). `?src=` rides on the connect URL, which the
-    // MCP Streamable-HTTP client stores verbatim and re-POSTs on EVERY message —
-    // so unlike clientInfo (which this stateless server cannot see past the
-    // initialize POST) it is present on every call for the life of the install.
-    // Untrusted: it does NOT pass the Origin/Host rebinding guards, so the backend
-    // allowlists it. User-Agent stands in for the client name here for the same
-    // stateless reason.
-    const url = new URL(request.url);
-    response = await runWithCreds(
-      {
-        ...resolution.creds,
-        clientIp: request.headers.get("CF-Connecting-IP"),
-        src: url.searchParams.get("src"),
-        client: request.headers.get("user-agent"),
-      },
-      () => transport.handleRequest(request),
+    response = await runWithCreds(creds, () =>
+      transport.handleRequest(request),
     );
   } catch (err) {
     console.error("[worker] error handling POST /mcp:", err);
+    log.flush(signedIn, 500, "server_error");
     void transport.close();
     void server.close();
     return jsonRpcError(500, -32603, "Internal server error");
@@ -389,6 +429,7 @@ async function handleMcpPost(
   // Tear down the per-request server + transport now that the JSON Response is
   // fully resolved (JSON mode buffers all responses before resolving, so there
   // is no in-flight stream to truncate). Keeps tenants isolated per request.
+  log.flush(signedIn, response.status);
   void transport.close();
   void server.close();
   return response;

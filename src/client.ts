@@ -22,6 +22,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { clientFamily } from "./http/client-family.js";
 import { getCurrentCreds } from "./http/credentials.js";
 import { isV4Only } from "./toolset.js";
 
@@ -231,6 +232,19 @@ const BURST_LIMIT_CODES = new Set(["rate_limited", "too_many_requests"]);
 /** The subset of the above that means "authenticated fine, but this needs Pro". */
 const PRO_GATE_CODES = new Set(["pro_required"]);
 
+/** The short machine code from an error body, for logs. Anything else is dropped. */
+export function errorCode(body: string): string {
+  try {
+    const rec = JSON.parse(body) as Record<string, unknown> | null;
+    const code = rec?.code ?? rec?.error;
+    if (typeof code === "string" && /^[a-z0-9_]{1,48}$/i.test(code))
+      return code;
+  } catch {
+    // Not JSON: nothing safe to log.
+  }
+  return "-";
+}
+
 /**
  * Surface a deliberate, user-facing error envelope from the backend.
  *
@@ -403,32 +417,44 @@ const ANON_WALL_CODES = new Set([
   "anon_capacity_exceeded",
 ]);
 
-/** True when the remote caller is a Claude host (claude.ai / the Claude apps), which signs in through the connector, not a header. */
-function isClaudeConnectorCaller(): boolean {
-  const c = getCurrentCreds();
-  return typeof c?.client === "string" && /claude/i.test(c.client);
+/**
+ * How this caller signs in, which depends on what it is: the hosted Claude apps use the connector
+ * settings, Claude Code uses /mcp, other remote clients send a header, stdio reads its env.
+ */
+type SignInRoute = "claude" | "claude-code" | "remote" | "stdio";
+
+function signInRoute(): SignInRoute {
+  const creds = getCurrentCreds();
+  if (!creds) return "stdio";
+  const family = clientFamily(creds.client);
+  return family === "claude" || family === "claude-code" ? family : "remote";
 }
 
-function claudeSignInHowTo(): string {
-  return (
-    "This connection is not signed in to Scholar Feed. Ask your user to open the Scholar Feed " +
-    "connector in Claude (Settings > Connectors > Scholar Feed) and choose Connect, then sign in " +
-    "with Google or email. It is free and takes about a minute."
-  );
-}
-
+/** The sentence appended to an anonymous quota wall. No links: the backend's copy carries one. */
 function attachKeyHowTo(): string {
-  if (isClaudeConnectorCaller()) return claudeSignInHowTo();
-  if (getCurrentCreds()) {
-    return (
-      "When your user has the key, they add it to this connection as an " +
-      "`Authorization: Bearer sf_...` header (in the connector or MCP client settings)."
-    );
+  switch (signInRoute()) {
+    case "claude":
+      return (
+        "To use your account here, open Customize > Connectors in Claude, select Scholar Feed, " +
+        "and choose Connect. If there is no Connect button, remove the connector and add it " +
+        "again with OAuth sign-in."
+      );
+    case "claude-code":
+      return (
+        "To use your account here, run /mcp in Claude Code, select the Scholar Feed server and " +
+        "sign in, or add the server with an `Authorization: Bearer sf_...` header."
+      );
+    case "remote":
+      return (
+        "When your user has the key, they add it to this connection as an " +
+        "`Authorization: Bearer sf_...` header (in the connector or MCP client settings)."
+      );
+    case "stdio":
+      return (
+        "When your user has the key, they set SF_API_KEY to it in this MCP server's " +
+        "`env` block and restart the server."
+      );
   }
-  return (
-    "When your user has the key, they set SF_API_KEY to it in this MCP server's " +
-    "`env` block and restart the server."
-  );
 }
 
 /** The transport-specific "how to attach the key" sentence for an anonymous wall, or null. */
@@ -468,27 +494,43 @@ export function isSignedInStdio(): boolean {
   return !getCurrentCreds() && getApiKey() !== null;
 }
 
+/** Opens every sign-in message. The request log also reads it to label the outcome. */
+export const SIGN_IN_PREFIX = "This tool needs a Scholar Feed account";
+
+const REMOTE_MCP_URL = "https://mcp.scholarfeed.org/mcp";
+
 function missingKeyRemedy(): string {
-  if (isClaudeConnectorCaller()) {
-    return (
-      `${claudeSignInHowTo()} (No account yet? ${signupUrl("mcp403")}) ` +
-      "Do NOT retry this call until they have signed in — it will keep failing."
-    );
+  const url = signupUrl("mcp403");
+  switch (signInRoute()) {
+    case "claude":
+      // Menu names are from claude.com/docs/connectors. A connector added without sign-in shows
+      // no Connect button, and its sign-in setting cannot be edited, hence the second paragraph.
+      return [
+        `${SIGN_IN_PREFIX}, and this connection is not signed in, so it did not run.`,
+        "To sign in, open Customize > Connectors in Claude, select Scholar Feed, and choose Connect. Sign in with Google or email. An account is free.",
+        `If there is no Connect button, open the connector's three-dot menu and choose Remove. Then add it again as a custom connector with the URL ${REMOTE_MCP_URL} and choose OAuth for sign-in.`,
+        `No account yet? You can create one at ${url}`,
+        "Do not retry this tool until sign-in is done.",
+      ].join("\n\n");
+    case "claude-code":
+      return [
+        `${SIGN_IN_PREFIX}, and this connection is not signed in, so it did not run.`,
+        `To sign in, run /mcp in Claude Code, select the Scholar Feed server, and sign in. If there is no sign-in option, get an API key at ${url} and add the server again with --header "Authorization: Bearer sf_..."`,
+        "Do not retry this tool until sign-in is done.",
+      ].join("\n\n");
+    case "remote":
+      return [
+        `${SIGN_IN_PREFIX}, and this request had no API key or sign-in, so it did not run.`,
+        `Get an API key at ${url} and add the header \`Authorization: Bearer sf_...\` to the Scholar Feed server in your MCP client settings. If your client supports OAuth sign-in for MCP servers, you can use that instead.`,
+        "Do not retry this tool until sign-in is done.",
+      ].join("\n\n");
+    case "stdio":
+      return [
+        `${SIGN_IN_PREFIX}, and no API key is set, so it did not run.`,
+        `Get an API key at ${url} and set SF_API_KEY to it in the \`env\` block of this server in your MCP config. Then restart the server.`,
+        "Do not retry this tool until the key is set.",
+      ].join("\n\n");
   }
-  if (getCurrentCreds()) {
-    return (
-      "This request was sent without a Scholar Feed API key. Get one at " +
-      `${signupUrl("mcp403")} and send it as an \`Authorization: Bearer sf_...\` ` +
-      "header to this MCP endpoint. Do NOT retry this call until the key is attached — " +
-      "it will keep failing."
-    );
-  }
-  return (
-    "No API key was sent, so this endpoint refused the request. Set SF_API_KEY " +
-    `to a key from ${signupUrl("mcp403")} in your MCP server config ` +
-    "(the `env` block), then restart the MCP server. Do NOT retry this call until " +
-    "the key is set — it will keep failing."
-  );
 }
 
 /**
@@ -843,7 +885,7 @@ class ScholarFeedClient {
 
   /**
    * Map HTTP error responses to actionable error messages.
-   * Logs full body to stderr for debugging; throws a clean message.
+   * Logs status and error code to stderr; throws a clean message.
    */
   private async throwApiError(response: Response): Promise<never> {
     try {
@@ -860,7 +902,10 @@ class ScholarFeedClient {
 
   private async buildApiError(response: Response): Promise<never> {
     const body = await response.text();
-    console.error(`[client] API error ${response.status}:`, body.slice(0, 500));
+    // Status and error code only: bodies can carry paper ids, request ids and session fragments.
+    console.error(
+      `[client] API error ${response.status} code=${errorCode(body)}`,
+    );
 
     // A deliberate envelope ({ error, message } or a coded problem+json detail —
     // e.g. a quota/cap wall with an upgrade prompt) wins over the generic
@@ -877,6 +922,8 @@ class ScholarFeedClient {
 
     switch (response.status) {
       case 401:
+        // No key was sent, so "invalid or revoked" would be false.
+        if (isMissingCredentials()) throw new Error(missingKeyRemedy());
         throw new Error(
           "Authentication failed: your SF_API_KEY is invalid or has been revoked. " +
             "Check your key at https://www.scholarfeed.org/settings",
