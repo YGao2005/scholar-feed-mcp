@@ -44,6 +44,7 @@ import { register as registerCheckDrift } from "./check_drift.js";
 import { register as registerDigest } from "./digest.js";
 import { registerV4Tools } from "./v4/index.js";
 import { activeToolset } from "../toolset.js";
+import { guardAccountTools } from "./_access.js";
 
 /**
  * Register all Scholar Feed MCP tools on the provided server instance.
@@ -66,6 +67,8 @@ export function registerAllTools(server: McpServer): void {
   // SF_TOOLSET picks the surface at registration time: legacy (default, today's 28 tools,
   // byte-identical), v4 (five tools), or all (both; the names never collide).
   const toolset = activeToolset();
+  // Before any registration: an account tool refused for a caller with no key says how to sign in.
+  guardAccountTools(server);
   if (toolset !== "v4") registerLegacyTools(server);
   if (toolset !== "legacy") registerV4Tools(server);
 }

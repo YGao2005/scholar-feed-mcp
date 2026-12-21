@@ -383,7 +383,7 @@ describe("setup_digest: local checks", () => {
     assert.equal(calls.length, 0);
     assert.equal(result.isError, true);
     assert.match(textOf(result), /SF_API_KEY/);
-    assert.match(textOf(result), /Do NOT retry/);
+    assert.match(textOf(result), /Do not retry/);
   });
 
   it("gives a remote Claude connector caller the connector sign-in steps", async () => {
@@ -400,7 +400,7 @@ describe("setup_digest: local checks", () => {
           }),
       );
       assert.equal(f.calls.length, 0);
-      assert.match(textOf(result), /Connectors > Scholar Feed/);
+      assert.match(textOf(result), /Customize > Connectors in Claude/);
     } finally {
       f.restore();
     }
