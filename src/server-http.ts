@@ -34,8 +34,11 @@ import {
 import { faviconBytes } from "./favicon-asset.js";
 import { handleDiscovery } from "./discovery.js";
 import { runWithCreds } from "./http/credentials.js";
+import { lazySignInEnabled, signInChallenge } from "./http/lazy-signin.js";
+import { startRequestLog } from "./http/request-log.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
+  bearerChallenge,
   mountMetadataRoutes,
   unauthorizedResponse,
 } from "./http/oauth/metadata.js";
@@ -142,7 +145,14 @@ async function handleMcpPost(
   resolver: CredentialResolver,
   enableJsonResponse: boolean,
   clientIpHeader: string | undefined,
+  lazySignIn: boolean,
 ): Promise<void> {
+  // One log line per JSON-RPC request, written when the response ends, whichever way it ends.
+  const log = startRequestLog(req.body, req.header("user-agent"));
+  let signedIn = false;
+  let early: Parameters<typeof log.flush>[2];
+  res.on("close", () => log.flush(signedIn, res.statusCode, early));
+
   // Resolve creds BEFORE building the server so a 401/501 short-circuits without
   // standing up an McpServer + transport for a request we will not serve.
   let resolution: CredResolution;
@@ -154,6 +164,7 @@ async function handleMcpPost(
     );
   } catch (err) {
     console.error("[server-http] error resolving request creds:", err);
+    early = "server_error";
     if (!res.headersSent) {
       res.status(500).json({
         jsonrpc: "2.0",
@@ -167,6 +178,7 @@ async function handleMcpPost(
   if (resolution.kind === "unauthorized") {
     // Invalid / unverifiable OAuth token: 401 + WWW-Authenticate challenge that
     // points the host at the RFC 9728 protected-resource metadata.
+    early = "invalid_token";
     unauthorizedResponse(res);
     return;
   }
@@ -175,12 +187,37 @@ async function handleMcpPost(
     // Token verified, but no backend credential model yet (open decision #8).
     // 501 Not Implemented is the honest status: the request is well-formed and
     // authenticated, the server just cannot yet bridge it to a backend call.
+    early = "not_configured";
     res.status(501).json({
       jsonrpc: "2.0",
       error: { code: -32002, message: resolution.message },
       id: null,
     });
     return;
+  }
+
+  signedIn = resolution.creds.apiKey !== null;
+  const creds = {
+    ...resolution.creds,
+    ...requestAttribution(req, clientIpHeader),
+  };
+
+  if (lazySignIn) {
+    const challenge = signInChallenge(
+      req.header("authorization"),
+      req.body,
+      creds,
+    );
+    if (challenge) {
+      early = "sign_in_challenge";
+      res.setHeader("WWW-Authenticate", bearerChallenge());
+      res.status(401).json({
+        jsonrpc: "2.0",
+        error: { code: -32001, message: challenge.message },
+        id: challenge.id,
+      });
+      return;
+    }
   }
 
   // ?toolset=v4 on the endpoint URL opts one connector into the five-tool surface; no parameter = unchanged.
@@ -212,14 +249,12 @@ async function handleMcpPost(
   });
 
   try {
+    log.observe(transport);
     await server.connect(transport);
     // Bind the per-request creds for the whole handleRequest -> tool -> client
     // chain via AsyncLocalStorage, then let the transport drive the response.
     await runWithToolset(toolset, () =>
-      runWithCreds(
-        { ...resolution.creds, ...requestAttribution(req, clientIpHeader) },
-        () => transport.handleRequest(req, res, req.body),
-      ),
+      runWithCreds(creds, () => transport.handleRequest(req, res, req.body)),
     );
   } catch (err) {
     console.error("[server-http] error handling POST /mcp:", err);
@@ -282,6 +317,11 @@ export interface CreateAppOptions {
    * requestAttribution). Defaults to SF_CLIENT_IP_HEADER; unset = not forwarded.
    */
   clientIpHeader?: string;
+  /**
+   * Answer a tokenless account-tool call with 401 + WWW-Authenticate so the client can start
+   * sign-in (see http/lazy-signin.ts). Defaults to SF_MCP_LAZY_SIGNIN; off when unset.
+   */
+  lazySignIn?: boolean;
 }
 
 /**
@@ -297,6 +337,7 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
     opts.enableJsonResponse ?? process.env.SF_MCP_JSON_RESPONSE === "1";
   const clientIpHeader =
     opts.clientIpHeader ?? (process.env.SF_CLIENT_IP_HEADER || undefined);
+  const lazySignIn = opts.lazySignIn ?? lazySignInEnabled();
   const app = express();
 
   // Public branding endpoints, mounted BEFORE the CORS + DNS-rebinding guards
@@ -399,6 +440,7 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
       credentialResolver,
       enableJsonResponse,
       clientIpHeader,
+      lazySignIn,
     );
   });
   app.get("/mcp", methodNotAllowed);
