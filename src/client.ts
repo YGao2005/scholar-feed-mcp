@@ -237,7 +237,8 @@ export function errorCode(body: string): string {
   try {
     const rec = JSON.parse(body) as Record<string, unknown> | null;
     const code = rec?.code ?? rec?.error;
-    if (typeof code === "string" && /^[a-z0-9_]{1,48}$/i.test(code)) return code;
+    if (typeof code === "string" && /^[a-z0-9_]{1,48}$/i.test(code))
+      return code;
   } catch {
     // Not JSON: nothing safe to log.
   }
@@ -902,7 +903,9 @@ class ScholarFeedClient {
   private async buildApiError(response: Response): Promise<never> {
     const body = await response.text();
     // Status and error code only: bodies can carry paper ids, request ids and session fragments.
-    console.error(`[client] API error ${response.status} code=${errorCode(body)}`);
+    console.error(
+      `[client] API error ${response.status} code=${errorCode(body)}`,
+    );
 
     // A deliberate envelope ({ error, message } or a coded problem+json detail —
     // e.g. a quota/cap wall with an upgrade prompt) wins over the generic
