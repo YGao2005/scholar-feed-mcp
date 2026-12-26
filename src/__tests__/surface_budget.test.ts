@@ -61,6 +61,8 @@ const PROTOCOL_VERSION = "2025-11-25";
  *     97,307  2026-12-19  28 tools: setup_digest added (+2,440 chars, 97,120 at first, +187 for the
  *                         short-topic and broaden-when-thin guidance). The ceiling was raised from
  *                         95,000 to 97,400 for it ON PURPOSE; it is the one deliberate raise since the gate.
+ *     97,389  2026-12-26  setup_digest edits the whole digest (+2.0k), paid for by tightening the
+ *                         check_drift and annotate_paper descriptions
  */
 const SURFACE_CEILING_CHARS = 97_400;
 
@@ -83,7 +85,7 @@ const PER_TOOL_CEILING_CHARS = 12_000;
  * a different mechanism: someone adds a paragraph rather than a parameter, and the prose is
  * where the duplication accumulates.
  *
- * The largest legitimate description is check_drift's (~2,155 chars). Most of its length is
+ * The largest legitimate description is check_drift's (~1,500 chars). Most of its length is
  * earned — it explains that the grounding gate verifies quote text but NOT attribution, and
  * that no end-to-end precision has been measured, which is what stops an agent repeating a
  * supersession verdict as fact. That guidance belongs to no parameter, so it stays.

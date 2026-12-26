@@ -1,11 +1,11 @@
 /**
  * setup_digest: set up the signed-in user's email digest in one call.
  *
- * The digest is a list of followed topics (each one a keyword watch on the backend) plus a
- * cadence. An agent that knows what the user works on can propose the topics, show a preview,
+ * The digest is a cadence, a list of followed topics (each one a keyword watch on the backend) and
+ * settings (sources, size, filters, detail). Whatever a call leaves out stays as it is. An agent that knows what the user works on can propose the topics, show a preview,
  * and save after the user agrees. The tool is the thin half: the backend does the work.
  *
- * Endpoint: POST /digest/setup  body {topics, cadence, commit}
+ * Endpoint: POST /digest/setup  body {topics, remove_topics, cadence, settings, commit}
  *   commit=false  zero-write PREVIEW -> {will_create, already_exist, over_limit, limit, plan,
  *                 email_masked, cadence, next_send_utc, samples, committed:false}
  *   commit=true   writes           -> the same plus {created, not_created, committed:true}
@@ -14,7 +14,7 @@
  *   409           {error:"email_disabled", message}: relayed verbatim by client.ts
  *
  * The tool's `confirm` maps to the backend's `commit`. Idempotent: the same topics change
- * nothing, different topics edit the digest.
+ * nothing.
  *
  * Trust: topics, the masked email and our next-step text are ours or the user's. The sample
  * paper titles and recaps are third-party content and sit INSIDE the untrusted fence.
@@ -36,6 +36,8 @@ import { statusContent, statusOutput } from "./_output.js";
 /** Longest topic a caller may send. A topic is a keyword phrase, not a sentence. */
 const MAX_TOPIC_CHARS = 80;
 const MAX_TOPIC_WORDS = 8;
+/** The most papers one digest email can hold. */
+const MAX_SAMPLES = 20;
 
 function errorResult(message: string) {
   return {
@@ -79,6 +81,12 @@ function topicProblem(topic: string): string | null {
   return null;
 }
 
+/** A list filter. The backend holds the limits and answers a bad list with a plain sentence. */
+function words(description?: string) {
+  const list = z.array(z.string()).optional();
+  return description ? list.describe(description) : list;
+}
+
 type Rec = Record<string, unknown>;
 
 function rec(v: unknown): Rec {
@@ -113,7 +121,7 @@ function str(v: unknown): string {
 }
 
 function sampleBlock(samples: unknown[]): string {
-  const rows = samples.slice(0, 3).map((s, i) => {
+  const rows = samples.slice(0, MAX_SAMPLES).map((s, i) => {
     const r = rec(s);
     const bits = [
       r.arxiv_id ? `arXiv ${str(r.arxiv_id)}` : "",
@@ -146,6 +154,48 @@ const NOT_CREATED_REASON: Record<string, string> = {
     "a watch with that name was created at the same moment, try again",
 };
 
+const SOURCE_TEXT: Record<string, string> = {
+  general: "the top new papers by citation forecast",
+  feed: "the user's interests",
+  saved: "papers near saved ones",
+  authors: "followed authors",
+  watches: "followed topics",
+};
+
+/** The digest as it stands (or would stand), one line per setting that is in force. */
+function settingsText(data: Rec): string {
+  const s = rec(data.settings);
+  const names = (v: unknown) => list(v).map(String).join(", ");
+  const lines: Array<[string, string]> = [
+    [
+      "From",
+      list(s.sources)
+        .map((x) => SOURCE_TEXT[String(x)] ?? String(x))
+        .join("; "),
+    ],
+    ["Topics", list(data.topics).map(String).join("; ")],
+    ["Days", names(s.days)],
+    [
+      "At most",
+      typeof s.max_papers === "number" ? `${s.max_papers} papers` : "",
+    ],
+    [
+      "Impact",
+      typeof s.min_impact === "number" ? `${s.min_impact} or higher` : "",
+    ],
+    ["Only fields", names(s.fields)],
+    ["Only mentioning", names(s.words)],
+    ["Never fields", names(s.muted_fields)],
+    ["Never mentioning", names(s.muted_words)],
+    ["Never by", names(s.muted_authors)],
+    ["Detail", s.detail === "standard" ? "" : str(s.detail)],
+  ];
+  return lines
+    .filter(([, v]) => v)
+    .map(([k, v]) => `- ${k}: ${v}`)
+    .join("\n");
+}
+
 /** Turn the backend's preview or commit payload into the text an agent reads. */
 export function renderDigest(data: Rec, topics: string[]): string {
   const committed = data.committed === true;
@@ -169,11 +219,23 @@ export function renderDigest(data: Rec, topics: string[]): string {
   const emailOff = data.email_disabled === true;
 
   const out: string[] = [];
-  out.push(
-    committed
-      ? `Digest saved. It sends ${cadence}.`
-      : `Digest preview. Nothing is saved yet. It would send ${cadence}.`,
-  );
+  const off = cadence === "off";
+  if (off)
+    out.push(
+      committed
+        ? "Digest turned off."
+        : "Preview: this would turn the digest off. Nothing is saved yet.",
+    );
+  else
+    out.push(
+      committed
+        ? `Digest saved. It sends ${cadence}.`
+        : `Digest preview. Nothing is saved yet. It would send ${cadence}.`,
+    );
+  if (!committed && data.active === false && !off)
+    out.push("The user's digest is currently off.");
+  const now = off ? "" : settingsText(data);
+  if (now) out.push(now);
   if (emailOff && str(data.message)) out.push(str(data.message));
 
   // On a commit the backend sends the created items in will_create (with counts) and their
@@ -195,7 +257,13 @@ export function renderDigest(data: Rec, topics: string[]): string {
         })
         .join("; ")}.`,
     );
-  if (!added.length && !exist.length && !over.length && !other.length)
+  if (
+    topics.length &&
+    !added.length &&
+    !exist.length &&
+    !over.length &&
+    !other.length
+  )
     out.push(`No topics were accepted from: ${topics.join("; ")}.`);
 
   const where = [
@@ -209,17 +277,17 @@ export function renderDigest(data: Rec, topics: string[]): string {
   if (str(data.topic_emails_note)) out.push(str(data.topic_emails_note));
 
   if (samples.length)
-    out.push(`Sample papers from the last 7 days:\n${sampleBlock(samples)}`);
+    out.push(`Sample recent papers:\n${sampleBlock(samples)}`);
 
   if (committed) {
     out.push(
-      "Next step: tell the user what was set up, where it goes and when the first email comes. Every email has an unsubscribe link. To change topics or cadence, call setup_digest again.",
+      "Next step: tell the user what was set up, where it goes and when the first email comes. Every email has an unsubscribe link. To change anything, call setup_digest again.",
     );
   } else if (emailOff) {
     out.push(
       "Next step: tell the user email is turned off on their account. Saving will fail until they turn it back on in Settings.",
     );
-  } else if (added.length || exist.length) {
+  } else if (added.length || exist.length || !topics.length) {
     const thin = added
       .filter((x) => {
         const n = rec(x).matches_7d;
@@ -230,7 +298,7 @@ export function renderDigest(data: Rec, topics: string[]): string {
       ? ` These topics matched 1 paper or none in the last 7 days: ${thin.join("; ")}. Suggest a broader phrase of 1 to 3 words for each before saving.`
       : "";
     out.push(
-      `Next step: show the user these topics and papers.${broaden} If they agree, call setup_digest again with the same topics and confirm=true. If they want changes, adjust the topics and preview again.`,
+      `Next step: show the user this digest.${broaden} If they agree, call setup_digest again with the same arguments and confirm=true. If they want changes, adjust and preview again.`,
     );
   } else {
     out.push(
@@ -253,38 +321,78 @@ export function register(server: McpServer): void {
       },
       outputSchema: statusOutput,
       description:
-        "Set up the user's email digest of new papers on topics they follow. Needs a signed-in account. With confirm=false it only previews and saves nothing; confirm=true saves.\n\n" +
-        "If the user asked in general terms ('based on what I work on, set up a daily digest'), infer 2 to 5 specific topics from what you know about their work, call this with confirm=false, show the user the proposed topics and the sample papers, and call again with confirm=true only after they agree. If they named the topics themselves, you may call once with confirm=true.\n\n" +
-        "Prefer short topics of 1 to 3 words: every word must match, so a long phrase finds little. When a preview shows matches_7d of 1 or less for a topic, suggest a broader phrase before confirming.\n\n" +
-        "Send topic keywords only: never code, file paths, names or anything private. Idempotent: the same topics change nothing, and calling again with different topics edits the digest.",
+        "Read, preview or change the user's email digest of new papers. Needs a signed-in account. Whatever you leave out stays as it is, so a call with no arguments shows the current digest. confirm=false saves nothing; confirm=true saves.\n\n" +
+        "If the user asked in general terms ('based on what I work on, set up a daily digest'), infer 2 to 5 specific topics from what you know about their work, preview, show it to them, and save only after they agree. If they said what they want, you may call once with confirm=true.\n\n" +
+        "For the top new papers overall rather than topics, set settings.sources to ['general']. Choosing sources or days makes this the only paper email they get: say so.\n\n" +
+        "Every word of a topic must match. When a preview shows matches_7d of 1 or less, suggest a broader phrase before saving. Never send code, file paths or anything private.",
       inputSchema: {
         topics: z
           .array(z.string().min(2).max(MAX_TOPIC_CHARS))
-          .min(1)
           .max(10)
+          .optional()
           .describe(
-            "1 to 10 keyword phrases of 1 to 3 words, such as 'speculative decoding' or 'KV cache eviction'. Not sentences.",
+            "Topics to add: keyword phrases of 1 to 3 words, such as 'KV cache eviction'.",
           ),
+        remove_topics: z
+          .array(z.string().min(2).max(120))
+          .max(10)
+          .optional()
+          .describe("Topics to stop following."),
         cadence: z
-          .enum(["daily", "weekly"])
-          .default("daily")
-          .describe("How often the email goes out. Default daily."),
+          .enum(["daily", "weekly", "off"])
+          .optional()
+          .describe("Weekly is Monday. off stops the digest."),
+        settings: z
+          .strictObject({
+            sources: z
+              .array(z.enum(["general", "feed", "saved", "authors", "watches"]))
+              .optional()
+              .describe(
+                "general: highest citation forecast in computer science. feed: the user's interests. saved: near saved papers. authors: followed. watches: topics. Default: all but general.",
+              ),
+            days: z
+              .array(z.enum(["mon", "tue", "wed", "thu", "fri"]))
+              .optional()
+              .describe("Replaces cadence."),
+            max_papers: z.number().min(0).max(20).optional(),
+            min_impact: z
+              .number()
+              .min(0)
+              .max(100)
+              .optional()
+              .describe("No email on a day nothing reaches it."),
+            fields: words("Only these arXiv categories, such as cs.CL."),
+            words: words("Only papers that mention one of these."),
+            muted_fields: words(),
+            muted_words: words(),
+            muted_authors: words("Full names."),
+            detail: z
+              .enum(["brief", "standard", "full"])
+              .optional()
+              .describe("brief: titles only. full: a recap for every paper."),
+          })
+          .optional()
+          .describe(
+            "Only the settings to change; [] or 0 resets one. Filters apply to every source.",
+          ),
         confirm: z
           .boolean()
           .default(false)
-          .describe(
-            "false (default) previews and saves nothing. true saves the digest. Pass true only after the user has agreed to the topics, unless they named the topics themselves.",
-          ),
+          .describe("true saves, after the user agreed."),
       },
     },
-    async ({ topics, cadence, confirm }) => {
+    async ({ topics, remove_topics, cadence, settings, confirm }) => {
       const guidance = signInGuidance();
       if (guidance) return errorResult(guidance);
 
-      const clean = cleanTopics(topics);
-      if (clean.length === 0)
+      const clean = cleanTopics(topics ?? []);
+      if (topics?.length && clean.length === 0)
         return errorResult("Provide at least one non-empty topic.");
-      for (const t of clean) {
+      for (const t of [
+        ...clean,
+        ...(settings?.words ?? []),
+        ...(settings?.muted_words ?? []),
+      ]) {
         const problem = topicProblem(t);
         if (problem)
           return errorResult(
@@ -296,7 +404,9 @@ export function register(server: McpServer): void {
         const data = rec(
           await client.post<unknown>("/digest/setup", {
             topics: clean,
+            remove_topics,
             cadence,
+            settings,
             commit: confirm === true,
           }),
         );

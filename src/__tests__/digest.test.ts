@@ -152,23 +152,19 @@ describe("setup_digest: registration and schema", () => {
     });
   });
 
-  it("takes topics (1 to 10), cadence (default daily) and confirm (default false)", () => {
+  it("needs no arguments, defaults only confirm, and refuses unknown settings", () => {
     const schema = z.object(tool.inputSchema as z.ZodRawShape);
-    const ok = schema.parse({ topics: ["speculative decoding"] });
-    assert.equal(ok.cadence, "daily");
-    assert.equal(ok.confirm, false);
-    assert.equal(schema.safeParse({ topics: [] }).success, false);
-    assert.equal(
-      schema.safeParse({
-        topics: Array.from({ length: 11 }, (_, i) => `topic ${i}`),
-      }).success,
-      false,
-    );
-    assert.equal(
-      schema.safeParse({ topics: ["a topic"], cadence: "hourly" }).success,
-      false,
-    );
-    assert.equal(schema.safeParse({ topics: ["x".repeat(81)] }).success, false);
+    assert.deepStrictEqual(schema.parse({}), { confirm: false });
+    for (const bad of [
+      { topics: Array.from({ length: 11 }, (_, i) => `topic ${i}`) },
+      { topics: ["x".repeat(81)] },
+      { cadence: "hourly" },
+      { settings: { send_hour: 9 } },
+      { settings: { sources: ["everything"] } },
+      { settings: { days: ["sun"] } },
+      { settings: { max_papers: 21 } },
+    ])
+      assert.equal(schema.safeParse(bad).success, false, JSON.stringify(bad));
   });
 
   it("teaches the whole flow in its description", () => {
@@ -177,8 +173,8 @@ describe("setup_digest: registration and schema", () => {
     assert.match(d, /confirm=true/);
     assert.match(d, /2 to 5 specific topics/);
     assert.match(d, /only after they agree/);
-    assert.match(d, /never code, file paths, names/);
-    assert.match(d, /Idempotent/);
+    assert.match(d, /Never send code, file paths/);
+    assert.match(d, /no arguments shows the current digest/);
   });
 
   it("is in the default toolset and not in v4", () => {
@@ -215,7 +211,6 @@ describe("setup_digest: preview then confirm", () => {
     assert.equal(calls[0].init?.method, "POST");
     assert.deepStrictEqual(bodyOf(calls[0]), {
       topics: ["speculative decoding", "KV cache"],
-      cadence: "daily",
       commit: false,
     });
     const t = textOf(result);
@@ -228,7 +223,7 @@ describe("setup_digest: preview then confirm", () => {
     assert.match(t, /Next send: 2026-12-21T15:00:00\+00:00/);
     assert.match(
       t,
-      /call setup_digest again with the same topics and confirm=true/,
+      /call setup_digest again with the same arguments and confirm=true/,
     );
     // The backend's own note about when mail goes out, relayed whole.
     assert.ok(t.includes(NEXT_SEND_NOTE));
@@ -338,14 +333,80 @@ describe("setup_digest: preview then confirm", () => {
     assert.doesNotMatch(t, /impact 99\.|impact null/);
     assert.match(t, /\(arXiv 2612\.00003, topic/);
   });
+});
 
-  it("shows at most 3 samples", async () => {
-    const many = {
-      ...PREVIEW,
-      sample_papers: [...SAMPLES, { ...SAMPLES[0], title: "Fourth" }],
-    };
-    const { result } = await run({ topics: ["a topic"] }, { json: many });
-    assert.doesNotMatch(textOf(result), /Fourth/);
+describe("setup_digest: the whole digest", () => {
+  const GENERAL = {
+    ...PREVIEW,
+    active: true,
+    will_create: [],
+    already_exist: [],
+    topics: ["LLM agents"],
+    settings: {
+      sources: ["general", "watches"],
+      days: ["mon", "thu"],
+      max_papers: 5,
+      min_impact: 80,
+      fields: [],
+      words: [],
+      muted_fields: ["cs.CY"],
+      muted_words: ["survey"],
+      muted_authors: ["Ada Lee"],
+      detail: "full",
+    },
+  };
+
+  it("a call with no arguments reads the digest back, every setting in force", async () => {
+    const { calls, result } = await run({}, { json: GENERAL });
+    assert.deepStrictEqual(bodyOf(calls[0]), { topics: [], commit: false });
+    const t = textOf(result);
+    for (const line of [
+      "- From: the top new papers by citation forecast; followed topics",
+      "- Topics: LLM agents",
+      "- Days: mon, thu",
+      "- At most: 5 papers",
+      "- Impact: 80 or higher",
+      "- Never fields: cs.CY",
+      "- Never mentioning: survey",
+      "- Never by: Ada Lee",
+      "- Detail: full",
+    ])
+      assert.ok(t.includes(line), line);
+    assert.doesNotMatch(t, /Only fields|No topics were accepted/);
+    assert.match(t, /confirm=true/);
+  });
+
+  it("sends the settings, removed topics and cadence as given", async () => {
+    const settings = { sources: ["general"], max_papers: 5, muted_words: [] };
+    const { calls } = await run(
+      { remove_topics: ["RAG"], cadence: "weekly", settings, confirm: true },
+      { json: { ...GENERAL, committed: true } },
+    );
+    assert.deepStrictEqual(bodyOf(calls[0]), {
+      topics: [],
+      remove_topics: ["RAG"],
+      cadence: "weekly",
+      settings,
+      commit: true,
+    });
+  });
+
+  it("turning it off says so and shows no settings", async () => {
+    const { result } = await run(
+      { cadence: "off", confirm: true },
+      { json: { ...GENERAL, committed: true, active: false, cadence: "off" } },
+    );
+    assert.match(textOf(result), /^Digest turned off\./);
+    assert.doesNotMatch(textOf(result), /It sends|- From:/);
+  });
+
+  it("filter words get the same privacy check as topics", async () => {
+    const { calls, result } = await run(
+      { settings: { words: ["/Users/me/projects/secret"] } },
+      { json: GENERAL },
+    );
+    assert.equal(calls.length, 0);
+    assert.equal(result.isError, true);
   });
 });
 
@@ -568,7 +629,7 @@ describe("setup_digest: thin topics, email off, notes", () => {
   });
 
   it("describes the topic-length rule and the broaden rule to the agent", () => {
-    assert.match(tool.description, /1 to 3 words/);
+    assert.match(tool.description, /Every word of a topic must match/);
     assert.match(tool.description, /matches_7d of 1 or less/);
   });
 
