@@ -24,8 +24,8 @@ The official MCP server for Scholar Feed (600k+ CS/AI/ML papers). Published to n
 | Entry | File | Used by |
 |---|---|---|
 | **stdio** | `src/index.ts` (the npm `bin`) | local `npx scholar-feed-mcp`, Claude Desktop/Code |
-| **HTTP (Express)** | `src/server.ts` → `src/server-http.ts` | the remote endpoint on Vercel (`mcp.scholarfeed.org`) |
-| **Cloudflare Worker** | `src/worker.ts` | edge deploy (`npm run worker:deploy`) |
+| **HTTP (Express)** | `src/server.ts` → `src/server-http.ts` | the remote endpoint (`mcp.scholarfeed.org`), on our own server |
+| **Cloudflare Worker** | `src/worker.ts` | nothing in production since 2026-09-29 |
 
 Tools live in `src/tools/` (one file per tool, registered in `src/tools/index.ts`).
 `src/client.ts` is the backend API wrapper (auth + error handling).
@@ -41,27 +41,18 @@ Tools live in `src/tools/` (one file per tool, registered in `src/tools/index.ts
 - **Keep the package self-contained: `dependencies` must stay `{}`.** tsup bundles everything
   (deps → devDeps) so cold-start `npx` is ~1 pkg / 0 transitive installs. Adding a runtime dep
   re-introduces the cold-start timeout that shipped as a silent "failed to connect".
-- **The remote endpoint is `src/worker.ts` (Cloudflare), not the Express server.** The historical
-  trap here was Vercel zero-config auto-detecting the **stdio** bin and 500'ing the endpoint for two
-  days, which `vercel.json` existed to prevent. Vercel is fully gone as of 2026-07-30: the account
-  was cancelled, `vercel.json` is deleted, and the GitHub integration is uninstalled (it had been
-  red-failing every PR with "deployment blocked"). If a `Vercel` check ever reappears on a PR, the
-  app got reinstalled — uninstall it rather than re-adding config. `src/server.ts` /
-  `src/server-http.ts` still back `npm run
-  dev:http` for local HTTP testing — don't delete them, but don't expect them to serve prod.
+- **The remote endpoint is the Express server (`src/server-http.ts`), not the Worker.** It moved off
+  Cloudflare Workers on 2026-09-29. Do not run `npm run worker:deploy`: it would bring back a billed
+  Worker. Vercel is gone too (2026-07-30); if a `Vercel` check reappears on a PR, uninstall the app.
   `SF_MCP_ALLOWED_HOSTS` is **required** for any non-loopback deploy: unset = loopback-only, which
   rejects every real request. Never set `SF_API_KEY` on the remote surface (cross-tenant leak — each
   request derives its own key from the Authorization header).
 
 ## Deploy
 
-- **Remote endpoint: Cloudflare Workers** — `npm run worker:deploy` from this repo (deploys
-  `src/worker.ts` → `mcp.scholarfeed.org`). This is a **manual** deploy, NOT auto-on-push: pushing
-  `main` no longer ships the endpoint. Was Vercel until 2026-07-29, when the account was cancelled
-  (see `../scholar-feed` CLAUDE.md). `main` is still the prod branch and the `test` status check is
-  still required (docs-only changes need `gh pr merge --admin`).
-  Needs Node ≥22 for wrangler 4 — use `mise exec node@24 -- npm run worker:deploy` if your shell
-  default is older. `npm run worker:dryrun` bundles without auth to prove it compiles.
+- **Remote endpoint:** a manual deploy with `docs/runbooks/vps/deploy-mcp.sh` in `../scholar-feed`
+  (its runbook is `docs/runbooks/vps-migration.md`). Pushing `main` does not ship it. `main` is the
+  prod branch and the `test` check is required (docs-only changes need `gh pr merge --admin`).
 - **npm:** tag-triggered (above). **MCP Registry:** `server.json` is auto-synced to the npm version
   by the release workflow (keep them from drifting).
 
