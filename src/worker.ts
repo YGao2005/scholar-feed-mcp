@@ -35,6 +35,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/provider.js";
 import { registerAllTools } from "./tools/index.js";
+import { registerPrompts } from "./prompts.js";
 import {
   buildServerInfo,
   serverInstructions,
@@ -387,6 +388,7 @@ async function handleMcpPost(
     instructions: serverInstructions(),
   });
   registerAllTools(server);
+  registerPrompts(server);
 
   // Stateless: no session id, no session validation, GET/DELETE unsupported.
   // A fresh transport per request is REQUIRED (the transport throws if a

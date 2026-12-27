@@ -23,6 +23,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { OAuthTokenVerifier } from "@modelcontextprotocol/sdk/server/auth/provider.js";
 import { registerAllTools } from "./tools/index.js";
+import { registerPrompts } from "./prompts.js";
 import { parseToolset, runWithToolset } from "./toolset.js";
 import {
   buildServerInfo,
@@ -230,6 +231,7 @@ async function handleMcpPost(
       }),
   );
   runWithToolset(toolset, () => registerAllTools(server));
+  registerPrompts(server);
 
   const transport = new StreamableHTTPServerTransport({
     // Stateless: no session id, no session validation, GET/DELETE unsupported.
