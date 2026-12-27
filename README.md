@@ -188,7 +188,7 @@ Scholar Feed is a standard stdio MCP server, so any other MCP-compatible client 
 |------|-------------|----------------|
 | `search_papers` | Semantic + keyword search with filters. Also does similar-paper discovery, citation-scoped search, and trending. | `q`, `category`, `novelty_min`, `days`, `sort`, `anchor_paper_id`, `scope_to_citations_of`, `mode`, `cursor`, `limit` |
 | `get_paper` | Get full paper details by arXiv ID. Also handles batch lookup and BibTeX export. | `arxiv_ids`, `format`, `fields`, `verbose` |
-| `get_citations` | Citation graph (outgoing refs or incoming citations) | `arxiv_id`, `direction`, `limit`, `fields` |
+| `get_citations` | Citation graph (outgoing refs or incoming citations) | `arxiv_id`, `direction`, `sort`, `limit`, `fields` |
 | `fetch_fulltext` | Read a paper's text by section (abstract, introduction, related_work, method, results, conclusion, or `all`). Pass `arxiv_ids` to read up to 8 papers in one call; a paper that cannot be extracted comes back as a failed entry, not a failed call. | `arxiv_id`, `arxiv_ids`, `sections` |
 
 ### Authors

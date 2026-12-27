@@ -110,8 +110,8 @@ export function nextStepsFooter(kind: Affordance, result: unknown): string {
         ":";
       bullets = [
         `get_foundational_lineage(anchor_paper_id="${id}") for the canonical prior art that semantic search misses`,
-        `get_citations(arxiv_id="${id}", direction="cited_by") for newer work that builds on it (how you reach recent papers a model cannot recall)`,
-        `search_papers(sort="trending") for the rising frontier in this area`,
+        `get_citations(arxiv_id="${id}", direction="cited_by", sort="relevance") for newer work that builds on it (how you reach recent papers a model cannot recall)`,
+        `search_papers(q=<the topic>, sort="trending") for the rising frontier in this area`,
         `fetch_fulltext(arxiv_id="${id}") to read a key paper before you answer`,
         `scan the top abstracts for the baselines they name ('we compare against X') and look the most-mentioned up directly: semantic search ranks by recency and misses canonical or authoritative anchors. Cover the orthogonal sub-axes of the topic, not just one anchor's lineage.`,
       ];
@@ -120,14 +120,14 @@ export function nextStepsFooter(kind: Affordance, result: unknown): string {
       lead = "To research beyond this paper rather than stopping at it:";
       bullets = [
         `get_foundational_lineage(anchor_paper_id="${id}") for its canonical prior art`,
-        `get_citations(arxiv_id="${id}", direction="cited_by") for newer work building on it`,
+        `get_citations(arxiv_id="${id}", direction="cited_by", sort="relevance") for newer work building on it`,
         `fetch_fulltext(arxiv_id="${id}") for the full text`,
       ];
       break;
     case "citations":
       lead = "You have one hop of the citation graph. To keep tracing it:";
       bullets = [
-        `get_citations(arxiv_id="${id}", direction="cited_by") to crawl another hop toward recent work`,
+        `get_citations(arxiv_id="${id}", direction="cited_by", sort="recent") to crawl another hop toward recent work`,
         `get_foundational_lineage(anchor_paper_id="${id}") to find the niche's canonical roots`,
         `fetch_fulltext(arxiv_id="${id}") to read the most relevant result`,
         `do not just take the newest results here: also read any result that claims SOTA or names a benchmark or leaderboard. The authoritative anchor is often modestly cited, not the freshest, so fetch_fulltext the most authoritative one, not only the most recent.`,
@@ -136,9 +136,9 @@ export function nextStepsFooter(kind: Affordance, result: unknown): string {
     case "lineage":
       lead = "These are the niche's foundations. To complete the picture:";
       bullets = [
-        `get_citations(arxiv_id="${id}", direction="cited_by") to see modern work descending from this root`,
+        `get_citations(arxiv_id="${id}", direction="cited_by", sort="relevance") to see modern work descending from this root`,
         `fetch_fulltext(arxiv_id="${id}") to read a foundational paper`,
-        `search_papers(sort="trending") for what is currently rising in this niche`,
+        `search_papers(q=<the topic>, sort="trending") for what is currently rising in this niche`,
       ];
       break;
   }

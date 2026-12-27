@@ -22,14 +22,20 @@ export function register(server: McpServer): void {
       },
       outputSchema: papersOutput,
       description:
-        "Get the citation graph for a paper, sorted by citation_count (most-cited first). 'citing' = outgoing references this paper cites; 'cited_by' = incoming citations from other papers. Default response is the lean paper shape; verbose=true adds 7 more fields (not the abstract).",
+        "What a paper cites, or what cites it. The default order lists the most famous citers, often old and off-topic: for newer work building on a paper, set sort.",
       inputSchema: {
         arxiv_id: z.string().min(1).describe("arXiv ID of the paper"),
         direction: z
           .enum(["citing", "cited_by"])
           .default("cited_by")
           .describe(
-            "'citing' = outgoing references this paper cites; 'cited_by' = incoming citations from other papers",
+            "'citing' = papers it cites; 'cited_by' = papers that cite it",
+          ),
+        sort: z
+          .enum(["citations", "recent", "relevance"])
+          .default("citations")
+          .describe(
+            "'citations' = most cited first; 'recent' = newest first; 'relevance' = closest in topic first",
           ),
         limit: z
           .number()
@@ -53,17 +59,24 @@ export function register(server: McpServer): void {
         exclude_ids: z
           .array(z.string())
           .optional()
-          .describe(
-            "arXiv IDs to exclude from results (for deduplication across chained calls)",
-          ),
+          .describe("arXiv IDs to leave out (already seen)"),
       },
     },
-    async ({ arxiv_id, direction, limit, fields, verbose, exclude_ids }) => {
+    async ({
+      arxiv_id,
+      direction,
+      sort,
+      limit,
+      fields,
+      verbose,
+      exclude_ids,
+    }) => {
       try {
         const params: Record<string, string> = {
           direction,
           limit: String(limit),
         };
+        if (sort !== "citations") params.sort = sort;
         if (fields !== undefined) params.fields = fields;
         if (verbose === true) params.verbose = "true";
         if (exclude_ids !== undefined && exclude_ids.length > 0)

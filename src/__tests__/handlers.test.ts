@@ -463,7 +463,7 @@ describe("next-steps affordances", () => {
     );
     assert.match(
       text,
-      /get_citations\(arxiv_id="2509\.02046", direction="cited_by"\)/,
+      /get_citations\(arxiv_id="2509\.02046", direction="cited_by", sort="relevance"\)/,
     );
   });
 
