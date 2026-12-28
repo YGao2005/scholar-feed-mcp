@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`setup_digest` takes `settings.impact_weight`** (0 to 100): how much Impact counts against
+  similarity when the digest picks and orders papers for a project the user described. 0, the
+  default, is closest first.
+- **`check_watches` takes `day`, `min_similarity` and `min_impact`**: all of one day's papers close
+  to the described project, past both thresholds, beyond the few in the email.
+
 ## [3.24.0] - 2026-12-21
 
 ### Changed
