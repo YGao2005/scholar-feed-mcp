@@ -36,6 +36,11 @@ import { faviconBytes } from "./favicon-asset.js";
 import { handleDiscovery } from "./discovery.js";
 import { runWithCreds } from "./http/credentials.js";
 import { lazySignInEnabled, signInChallenge } from "./http/lazy-signin.js";
+import {
+  guestAccessFromEnv,
+  isGuestCall,
+  type GuestAccess,
+} from "./http/guest.js";
 import { startRequestLog } from "./http/request-log.js";
 import { ScholarFeedTokenVerifier } from "./http/oauth/verifier.js";
 import {
@@ -147,6 +152,7 @@ async function handleMcpPost(
   enableJsonResponse: boolean,
   clientIpHeader: string | undefined,
   lazySignIn: boolean,
+  guest: GuestAccess | null,
 ): Promise<void> {
   // One log line per JSON-RPC request, written when the response ends, whichever way it ends.
   const log = startRequestLog(req.body, req.header("user-agent"));
@@ -219,6 +225,19 @@ async function handleMcpPost(
       });
       return;
     }
+  }
+
+  if (
+    lazySignIn &&
+    guest &&
+    isGuestCall(req.header("authorization"), creds.clientIp, req.body)
+  ) {
+    if (!guest.spend()) {
+      early = "sign_in_challenge";
+      unauthorizedResponse(res);
+      return;
+    }
+    creds.apiKey = guest.key;
   }
 
   // ?toolset=v4 on the endpoint URL opts one connector into the five-tool surface; no parameter = unchanged.
@@ -324,6 +343,8 @@ export interface CreateAppOptions {
    * sign-in (see http/lazy-signin.ts). Defaults to SF_MCP_LAZY_SIGNIN; off when unset.
    */
   lazySignIn?: boolean;
+  /** Guest calls from the Claude apps (see http/guest.ts). Defaults to the environment; off when unset. */
+  guest?: GuestAccess | null;
 }
 
 /**
@@ -340,6 +361,7 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
   const clientIpHeader =
     opts.clientIpHeader ?? (process.env.SF_CLIENT_IP_HEADER || undefined);
   const lazySignIn = opts.lazySignIn ?? lazySignInEnabled();
+  const guest = opts.guest ?? guestAccessFromEnv();
   const app = express();
 
   // Public branding endpoints, mounted BEFORE the CORS + DNS-rebinding guards
@@ -443,6 +465,7 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
       enableJsonResponse,
       clientIpHeader,
       lazySignIn,
+      guest,
     );
   });
   app.get("/mcp", methodNotAllowed);

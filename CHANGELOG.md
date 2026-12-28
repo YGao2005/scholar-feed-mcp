@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Guest calls, off by default** (`SF_MCP_GUEST_KEY`, with `SF_MCP_LAZY_SIGNIN=1`): people using
+  the Claude apps can call the public tools before they sign in, up to a daily allowance. After
+  that, and for account tools, Claude shows its sign-in button.
+
 ## [3.24.0] - 2026-12-21
 
 ### Changed
