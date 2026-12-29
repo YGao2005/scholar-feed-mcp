@@ -159,6 +159,20 @@ describe("handleDiscovery (pure)", () => {
     }
   });
 
+  it("serves the OpenAI domain token only when one is configured", () => {
+    const path = "/.well-known/openai-apps-challenge";
+    const saved = process.env.SF_OPENAI_APPS_CHALLENGE;
+    try {
+      delete process.env.SF_OPENAI_APPS_CHALLENGE;
+      assert.equal(handleDiscovery("GET", path, {}, "1"), null);
+      process.env.SF_OPENAI_APPS_CHALLENGE = "token-1";
+      assert.equal(handleDiscovery("GET", path, {}, "1")?.body, "token-1");
+    } finally {
+      if (saved === undefined) delete process.env.SF_OPENAI_APPS_CHALLENGE;
+      else process.env.SF_OPENAI_APPS_CHALLENGE = saved;
+    }
+  });
+
   it("serves glama.json only when a valid claim token is configured", () => {
     const saved = process.env.SF_GLAMA_CLAIM;
     try {
