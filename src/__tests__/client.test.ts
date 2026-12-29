@@ -843,7 +843,7 @@ describe("client 429 copy", () => {
 
     it("relays the credits sentence verbatim and does not duplicate its link", async () => {
       const detail =
-        "Monthly request quota reached (500/500 calls this month, resets 2027-01-01). " +
+        "Monthly request quota reached (100/100 calls this month, resets 2027-01-01). " +
         `Buy credits to keep going: ${CREDITS}, or upgrade at ${PRICING}.`;
       const msg = await errorFor(wall({ detail, buy_credits_url: CREDITS }), {
         SF_API_KEY: KEY,
@@ -856,7 +856,7 @@ describe("client 429 copy", () => {
 
     it("adds buy_credits_url only when the detail does not carry it, and only on our origin", async () => {
       const detail =
-        "Monthly request quota reached (500/500 calls this month).";
+        "Monthly request quota reached (100/100 calls this month).";
       const added = await errorFor(
         wall({ detail, buy_credits_url: "/developers#credits" }),
         { SF_API_KEY: KEY },

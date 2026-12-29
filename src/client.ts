@@ -2,7 +2,7 @@
  * ScholarFeedClient — wraps fetch calls to the Scholar Feed API.
  *
  * SF_API_KEY is optional. Without it, requests are anonymous with a lower quota
- * (200 calls/month per IP). With a key, the quota is 500 calls/month per account
+ * (50 calls/month per IP). With a key, the quota is 100 calls/month per account
  * (10,000 on Pro). The quota is MONTHLY; a smaller daily cap sits under it purely as a
  * burst guardrail. Keep these numbers in step with backend/api/quotas.py — a client
  * that quotes a different number than the wall enforces is worse than one that quotes
