@@ -54,6 +54,9 @@ export const PUBLIC_TOOLS: ReadonlySet<string> = new Set([
   "prior_art",
 ]);
 
+/** What a guest (http/guest.ts) can run without an account. */
+export const GUEST_TOOLS: ReadonlySet<string> = new Set(["search_papers"]);
+
 /**
  * Wrap `server.registerTool` so that when an account tool is refused for lack of credentials, the
  * reply is the sign-in message and nothing else (no "Error:" or per-id prefix in front of it).
