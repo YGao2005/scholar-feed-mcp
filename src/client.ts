@@ -97,10 +97,14 @@ function getSessionId(): string {
  * no-op until the secret is deployed.
  */
 function proxyHeaders(): Record<string, string> {
-  const clientIp = getCurrentCreds()?.clientIp;
+  const { clientIp, guest } = getCurrentCreds() ?? {};
   const secret = process.env.SF_PROXY_SECRET;
   if (!clientIp || !secret) return {};
-  return { "X-Real-Client-IP": clientIp, "X-Proxy-Secret": secret };
+  return {
+    "X-Real-Client-IP": clientIp,
+    "X-Proxy-Secret": secret,
+    ...(guest && { "X-SF-Guest": "1" }),
+  };
 }
 
 /**
@@ -681,6 +685,15 @@ function problemParts(status: number, body: string): ProblemParts {
   };
 }
 
+/** Whose quota a 429 is about ("anon", "account", "guest"), or null. */
+function problemScope(body: string): unknown {
+  try {
+    return (JSON.parse(body) as { scope?: unknown } | null)?.scope ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Retry-After as whole seconds (1..3600), or null when absent/unusable. */
 function retryAfterSeconds(response: Response): number | null {
   const raw = response.headers.get("retry-after");
@@ -906,6 +919,10 @@ class ScholarFeedClient {
     console.error(
       `[client] API error ${response.status} code=${errorCode(body)}`,
     );
+
+    if (response.status === 429 && problemScope(body) === "guest") {
+      getCurrentCreds()?.guest?.limitReached();
+    }
 
     // A deliberate envelope ({ error, message } or a coded problem+json detail —
     // e.g. a quota/cap wall with an upgrade prompt) wins over the generic
