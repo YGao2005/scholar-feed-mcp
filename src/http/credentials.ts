@@ -55,6 +55,8 @@ export interface RequestCreds {
    */
   src?: string | null;
   client?: string | null;
+  /** Set when the caller is a guest (guest.ts): told when the backend's guest total is spent. */
+  guest?: { limitReached(): void };
 }
 
 /**

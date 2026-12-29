@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **People in the Claude apps can search before they sign in** when lazy sign-in is on
+  (`SF_MCP_LAZY_SIGNIN=1`, still off by default). Every other tool asks them to sign in, and so
+  does search once the backend's daily total for guests is spent. This replaces
+  `SF_MCP_GUEST_KEY` and `SF_MCP_GUEST_DAILY_CALLS`.
+
 ## [3.25.0] - 2026-12-29
 
 ### Added

@@ -34,11 +34,11 @@ import {
 } from "./server-info.js";
 import { faviconBytes } from "./favicon-asset.js";
 import { handleDiscovery } from "./discovery.js";
-import { runWithCreds } from "./http/credentials.js";
+import { runWithCreds, type RequestCreds } from "./http/credentials.js";
 import { lazySignInEnabled, signInChallenge } from "./http/lazy-signin.js";
 import {
-  guestAccessFromEnv,
-  isGuestCall,
+  createGuestAccess,
+  guestTool,
   type GuestAccess,
 } from "./http/guest.js";
 import { startRequestLog } from "./http/request-log.js";
@@ -152,7 +152,7 @@ async function handleMcpPost(
   enableJsonResponse: boolean,
   clientIpHeader: string | undefined,
   lazySignIn: boolean,
-  guest: GuestAccess | null,
+  guests: GuestAccess,
 ): Promise<void> {
   // One log line per JSON-RPC request, written when the response ends, whichever way it ends.
   const log = startRequestLog(req.body, req.header("user-agent"));
@@ -204,7 +204,7 @@ async function handleMcpPost(
   }
 
   signedIn = resolution.creds.apiKey !== null;
-  const creds = {
+  const creds: RequestCreds & { clientIp: string | null } = {
     ...resolution.creds,
     ...requestAttribution(req, clientIpHeader),
   };
@@ -227,17 +227,16 @@ async function handleMcpPost(
     }
   }
 
-  if (
+  const tool =
     lazySignIn &&
-    guest &&
-    isGuestCall(req.header("authorization"), creds.clientIp, req.body)
-  ) {
-    if (!guest.spend()) {
+    guestTool(req.header("authorization"), creds.clientIp, req.body);
+  if (tool) {
+    if (!guests.allows(tool)) {
       early = "sign_in_challenge";
       unauthorizedResponse(res);
       return;
     }
-    creds.apiKey = guest.key;
+    creds.guest = guests;
   }
 
   // ?toolset=v4 on the endpoint URL opts one connector into the five-tool surface; no parameter = unchanged.
@@ -343,8 +342,8 @@ export interface CreateAppOptions {
    * sign-in (see http/lazy-signin.ts). Defaults to SF_MCP_LAZY_SIGNIN; off when unset.
    */
   lazySignIn?: boolean;
-  /** Guest calls from the Claude apps (see http/guest.ts). Defaults to the environment; off when unset. */
-  guest?: GuestAccess | null;
+  /** What people who have not signed in can do while lazySignIn is on (see http/guest.ts). */
+  guests?: GuestAccess;
 }
 
 /**
@@ -361,7 +360,7 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
   const clientIpHeader =
     opts.clientIpHeader ?? (process.env.SF_CLIENT_IP_HEADER || undefined);
   const lazySignIn = opts.lazySignIn ?? lazySignInEnabled();
-  const guest = opts.guest ?? guestAccessFromEnv();
+  const guests = opts.guests ?? createGuestAccess();
   const app = express();
 
   // Public branding endpoints, mounted BEFORE the CORS + DNS-rebinding guards
@@ -465,7 +464,7 @@ export function createApp(opts: CreateAppOptions = {}): express.Express {
       enableJsonResponse,
       clientIpHeader,
       lazySignIn,
-      guest,
+      guests,
     );
   });
   app.get("/mcp", methodNotAllowed);
