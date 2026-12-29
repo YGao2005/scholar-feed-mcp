@@ -2,8 +2,14 @@
 
 ## [Unreleased]
 
+## [3.25.0] - 2026-12-29
+
 ### Added
 
+- **`setup_digest` reads and edits the whole digest**: sources, days, number of papers, minimum
+  Impact, fields, words and authors to keep out, and detail. No arguments shows the current one.
+- **`get_citations` can order by newest or closest in topic.**
+- **Three ready-made prompts** for clients with a prompt menu.
 - **`setup_digest` takes `settings.impact_weight`** (0 to 100): how much Impact counts against
   similarity when the digest picks and orders papers for a project the user described. 0, the
   default, is closest first.
