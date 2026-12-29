@@ -213,7 +213,7 @@ export function prefersHtml(acceptHeader: string | null | undefined): boolean {
  * ("q is required when anchor_paper_id and scope_to_citations_of are not set") and
  * broke the documented loop mid-way. Verify against prod before editing a call shape.
  */
-export const SERVER_INSTRUCTIONS = `Scholar Feed is a research copilot over 600k+ CS/AI/ML papers, not just a search index. A single search_papers call returns roughly what a web search would; the differentiated value is the citation graph and the rising-work signal layered on top. For any non-trivial research request, do not stop at the first search.
+export const SERVER_INSTRUCTIONS = `Scholar Feed searches 600k+ CS/AI/ML papers, updated daily, and adds the citation graph, full text by section and a rising-work signal. Use it when the user asks about research, papers, methods or the state of the art in AI, ML or computer science, even if they do not name Scholar Feed. For any non-trivial research request, do not stop at the first search: the citation graph finds what search misses.
 
 Deep-research loop:
 1. search_papers(q=...) to find anchor papers for the topic.
