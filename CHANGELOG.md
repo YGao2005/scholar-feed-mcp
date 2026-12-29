@@ -9,6 +9,9 @@
   default, is closest first.
 - **`check_watches` takes `day`, `min_similarity` and `min_impact`**: all of one day's papers close
   to the described project, past both thresholds, beyond the few in the email.
+- **Guest calls, off by default** (`SF_MCP_GUEST_KEY`, with `SF_MCP_LAZY_SIGNIN=1`): people using
+  the Claude apps can call the public tools before they sign in, up to a daily allowance. After
+  that, and for account tools, Claude shows its sign-in button.
 
 ## [3.24.0] - 2026-12-21
 

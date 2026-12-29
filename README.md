@@ -188,7 +188,7 @@ Scholar Feed is a standard stdio MCP server, so any other MCP-compatible client 
 |------|-------------|----------------|
 | `search_papers` | Semantic + keyword search with filters. Also does similar-paper discovery, citation-scoped search, and trending. | `q`, `category`, `novelty_min`, `days`, `sort`, `anchor_paper_id`, `scope_to_citations_of`, `mode`, `cursor`, `limit` |
 | `get_paper` | Get full paper details by arXiv ID. Also handles batch lookup and BibTeX export. | `arxiv_ids`, `format`, `fields`, `verbose` |
-| `get_citations` | Citation graph (outgoing refs or incoming citations) | `arxiv_id`, `direction`, `limit`, `fields` |
+| `get_citations` | Citation graph (outgoing refs or incoming citations) | `arxiv_id`, `direction`, `sort`, `limit`, `fields` |
 | `fetch_fulltext` | Read a paper's text by section (abstract, introduction, related_work, method, results, conclusion, or `all`). Pass `arxiv_ids` to read up to 8 papers in one call; a paper that cannot be extracted comes back as a failed entry, not a failed call. | `arxiv_id`, `arxiv_ids`, `sections` |
 
 ### Authors
@@ -236,6 +236,16 @@ These MUTATE or read the authenticated user's account. The core read/search tool
 | `setup_digest` | Read or change your whole email digest: topics, sources (including the top new papers overall), days, number of papers, minimum Impact, the balance of similarity and Impact, fields, words and authors to keep out, and detail. No arguments shows the current digest; `confirm=true` saves. | `topics`, `remove_topics`, `cadence`, `settings`, `confirm` |
 | `find_gaps` | "What am I missing?" for a collection or topic: foundational + frontier work you haven't saved (read-only, **Pro**). | `collection_name`, `collection_id`, `topic`, `scope`, `limit` |
 | `ask_library` | "Answer from my saved set": a cited synthesis over your library or one collection, grounded only in papers you've saved (read-only). The inverse of `find_gaps`. **Free 20/month, then Pro 200/day.** | `question`, `collection_name`, `collection_id`, `limit` |
+
+## Ready-made Prompts (3)
+
+Clients that show MCP prompts (Claude's connector menu, `/` commands in Claude Code) list these. Pick one and fill in the blank:
+
+| Prompt | What it asks for |
+| --- | --- |
+| `whats_new` | The five papers from the last 30 days that matter most on a topic |
+| `literature_review` | The foundations, the newest work and the open questions behind a research question |
+| `explain_paper` | What a paper shows, what it builds on, and the newer papers that cite it |
 
 ## Novelty Score
 

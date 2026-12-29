@@ -14,6 +14,7 @@ import { createRequire } from "module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { registerAllTools } from "./tools/index.js";
+import { registerPrompts } from "./prompts.js";
 import { buildServerInfo, serverInstructions } from "./server-info.js";
 import { setStdioClientName } from "./client.js";
 
@@ -42,6 +43,7 @@ const server = new McpServer(buildServerInfo(version), {
 });
 
 registerAllTools(server);
+registerPrompts(server);
 
 async function main(): Promise<void> {
   if (!process.env.SF_API_KEY) {

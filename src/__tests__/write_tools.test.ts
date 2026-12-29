@@ -588,6 +588,14 @@ describe("get_citations handler", () => {
     assert.strictEqual(url?.searchParams.get("exclude_ids"), "A,B");
   });
 
+  it("asks for an order only when it is not the default", async () => {
+    const args = { arxiv_id: "2205.14135", direction: "cited_by", limit: 20 };
+    const recent = await invoke("get_citations", { ...args, sort: "recent" });
+    assert.strictEqual(recent.url?.searchParams.get("sort"), "recent");
+    const usual = await invoke("get_citations", { ...args, sort: "citations" });
+    assert.strictEqual(usual.url?.searchParams.has("sort"), false);
+  });
+
   it("wraps a backend error as isError", async () => {
     const { result } = await invoke(
       "get_citations",
