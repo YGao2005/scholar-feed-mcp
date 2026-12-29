@@ -30,6 +30,7 @@ import {
   signInGuidance,
   withUpgradeUrl,
 } from "../client.js";
+import { planOffersAllowed } from "../plan-offers.js";
 import { UNTRUSTED_BEGIN, UNTRUSTED_END } from "./_untrusted.js";
 import { statusContent, statusOutput } from "./_output.js";
 
@@ -144,7 +145,7 @@ function sampleBlock(samples: unknown[]): string {
  * (`over_limit_message`, `upgrade_url`); we add the topic names and nothing else.
  */
 function overLimitText(data: Rec, over: string[]): string {
-  const msg = str(data.over_limit_message);
+  const msg = planOffersAllowed() ? str(data.over_limit_message) : "";
   const head = msg
     ? withUpgradeUrl(msg, data.upgrade_url)
     : `Over the limit for the ${str(data.plan) || "current"} plan.`;
@@ -427,6 +428,10 @@ export function register(server: McpServer): void {
             commit: confirm === true,
           }),
         );
+        if (!planOffersAllowed()) {
+          delete data.over_limit_message;
+          delete data.upgrade_url;
+        }
         const text = renderDigest(data, clean);
         return {
           content: [{ type: "text" as const, text }],

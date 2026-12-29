@@ -216,6 +216,7 @@ async function handleMcpPost(
   };
 
   const chatGpt = lazySignIn && speaksChatGpt(creds);
+  if (chatGpt) creds.noPlanOffers = true;
 
   if (lazySignIn) {
     const challenge = signInChallenge(

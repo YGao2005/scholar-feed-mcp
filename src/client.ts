@@ -24,6 +24,7 @@
 import { randomUUID } from "node:crypto";
 import { clientFamily } from "./http/client-family.js";
 import { getCurrentCreds } from "./http/credentials.js";
+import { withoutPlanOffer } from "./plan-offers.js";
 import { isV4Only } from "./toolset.js";
 
 const DEFAULT_BASE_URL = "https://api.scholarfeed.org/api/v1";
@@ -928,9 +929,13 @@ class ScholarFeedClient {
    * Logs status and error code to stderr; throws a clean message.
    */
   private async throwApiError(response: Response): Promise<never> {
+    const body = await response.text();
     try {
-      return await this.buildApiError(response);
+      return this.buildApiError(response, body);
     } catch (err) {
+      if (err instanceof Error && [402, 403, 429].includes(response.status)) {
+        err.message = withoutPlanOffer(err.message, body);
+      }
       // Tag the error with the HTTP status WITHOUT touching its message, so a caller that must
       // branch on "was this a 404" (the v4 read tool's fallback) does not have to parse prose.
       if (err instanceof Error) {
@@ -940,8 +945,7 @@ class ScholarFeedClient {
     }
   }
 
-  private async buildApiError(response: Response): Promise<never> {
-    const body = await response.text();
+  private buildApiError(response: Response, body: string): never {
     // Status and error code only: bodies can carry paper ids, request ids and session fragments.
     console.error(
       `[client] API error ${response.status} code=${errorCode(body)}`,

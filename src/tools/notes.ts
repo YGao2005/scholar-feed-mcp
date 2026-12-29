@@ -62,7 +62,7 @@ export function register(server: McpServer): void {
       title: "Annotate Paper",
       annotations: {
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         openWorldHint: false,
       },
       outputSchema: statusOutput,
