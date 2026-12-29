@@ -26,7 +26,7 @@ export function register(server: McpServer): void {
       },
       outputSchema: authorOutput,
       description:
-        "Two-mode author tool. Provide exactly one of q or id. Q-MODE (q=...): search for researchers by topic or name — uses embedding similarity for topics ('efficient LLM inference'), fuzzy matching for names ('Yann LeCun'). Returns a list of matching authors with author_id, name, h_index, total_papers, primary_field, research_topics. ID-MODE (id=...): look up a single author profile by author_id (obtained from a previous q-mode call or from co_author_graph results). Returns h-index, total citations, primary field, research topics, years active, and their top 10 papers.",
+        "Two-mode author tool. Provide exactly one of q or id. Q-MODE (q=...): a topic ('efficient LLM inference') returns the people with the most recent papers on it, each with topic_paper_count and up to three of those papers in topic_papers: cite them when you name a person. A name ('Yann LeCun') returns the people with that name. ID-MODE (id=...): one author profile by id, from a q-mode call or co_author_graph. Returns h-index, total citations, primary field, research topics, years active, and their top 10 papers.",
       inputSchema: {
         q: z
           .string()
