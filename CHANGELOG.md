@@ -13,6 +13,11 @@
   the Claude apps can call the public tools before they sign in, up to a daily allowance. After
   that, and for account tools, Claude shows its sign-in button.
 
+### Removed
+
+- **`find_author` no longer returns scores or ranks of people** (author, novelty, venue and code
+  scores, global rank). h-index, citations, topics and top papers stay.
+
 ## [3.24.0] - 2026-12-21
 
 ### Changed

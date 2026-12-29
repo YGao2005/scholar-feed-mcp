@@ -332,7 +332,6 @@ const CASES: Array<{
             h_index: 261,
             total_papers: 900,
             primary_field: "q-bio.NC",
-            author_rank_score: 0.7,
           },
           {
             id: 2,
@@ -340,7 +339,6 @@ const CASES: Array<{
             h_index: null,
             total_papers: null,
             primary_field: null,
-            author_rank_score: null,
             years_active: null,
           },
         ],
