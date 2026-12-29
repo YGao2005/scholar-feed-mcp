@@ -1,20 +1,19 @@
 /**
- * Guest calls: let people try the public tools from Claude before they sign in.
+ * Guests: people in the Claude apps or ChatGPT who have not signed in.
  *
- * The Claude apps call us from a few addresses that all their users share, so the backend's
- * per-IP anonymous quota is one quota for everybody. When SF_MCP_GUEST_KEY is set, a tokenless
- * public-tool call from those addresses runs on that key instead: a dedicated Scholar Feed
- * account that owns nothing. SF_MCP_GUEST_DAILY_CALLS bounds what guests can use per UTC day;
- * after that the call gets the sign-in challenge, so the person sees a Connect button.
+ * With lazy sign-in on (lazy-signin.ts) a guest can search, and any other tool gets the sign-in
+ * challenge, which shows a sign-in button. The guest access level belongs to the backend: we
+ * vouch for a guest with our own server credential (client.ts, X-SF-Guest with X-Proxy-Secret),
+ * and it enforces search-only and counts one daily total for all guests. Once it says that total
+ * is spent, searches get the challenge too, until the next UTC day.
  *
- * Needs lazy sign-in (lazy-signin.ts), which answers the challenge and has already refused
- * account tools by the time this runs. Off by default.
+ * Guests share a total because they cannot be told apart: they arrive from the app's own addresses,
+ * and neither app documents a user id we can rely on.
  */
 
 import { BlockList, isIPv4 } from "node:net";
-import { PUBLIC_TOOLS } from "../tools/_access.js";
-
-const DEFAULT_DAILY_CALLS = 2000;
+import { GUEST_TOOLS, PUBLIC_TOOLS } from "../tools/_access.js";
+import { isChatGptAddress } from "./chatgpt.js";
 
 // https://platform.claude.com/docs/en/api/ip-addresses (outbound)
 const claudeAddresses = new BlockList();
@@ -22,51 +21,37 @@ claudeAddresses.addSubnet("160.79.104.0", 21);
 claudeAddresses.addSubnet("153.61.208.0", 20);
 
 export interface GuestAccess {
-  key: string;
-  /** Count one call. False when today's allowance is used up. */
-  spend(): boolean;
+  /** May this tool run without an account right now? */
+  allows(tool: string): boolean;
+  /** The backend refused a guest because today's total is spent. */
+  limitReached(): void;
 }
 
-/** Guest access as configured in the environment, or null when it is off. */
-export function guestAccessFromEnv(
-  now: () => number = Date.now,
-): GuestAccess | null {
-  const key = process.env.SF_MCP_GUEST_KEY?.trim();
-  if (!key) return null;
-  const configured = Number(process.env.SF_MCP_GUEST_DAILY_CALLS);
-  const limit =
-    Number.isInteger(configured) && configured > 0
-      ? configured
-      : DEFAULT_DAILY_CALLS;
-  let day = -1;
-  let used = 0;
+export function createGuestAccess(now: () => number = Date.now): GuestAccess {
+  const today = () => Math.floor(now() / 86_400_000);
+  let spentDay = -1;
   return {
-    key,
-    spend() {
-      const today = Math.floor(now() / 86_400_000);
-      if (today !== day) [day, used] = [today, 0];
-      if (used >= limit) return false;
-      used += 1;
-      return true;
+    allows: (tool) => GUEST_TOOLS.has(tool) && today() !== spentDay,
+    limitReached: () => {
+      spentDay = today();
     },
   };
 }
 
-/** Is this one tokenless call to a public tool, made by a Claude app? */
-export function isGuestCall(
+/** The public tool a Claude app or ChatGPT calls without a token in this request, or null. */
+export function guestTool(
   authHeader: string | undefined,
   clientIp: string | null,
   body: unknown,
-): boolean {
-  if (authHeader || !clientIp || !isIPv4(clientIp)) return false;
-  if (!claudeAddresses.check(clientIp)) return false;
+): string | null {
+  if (authHeader || !clientIp || !isIPv4(clientIp)) return null;
+  if (!claudeAddresses.check(clientIp) && !isChatGptAddress(clientIp)) {
+    return null;
+  }
   const { method, params } = (body ?? {}) as {
     method?: unknown;
     params?: { name?: unknown };
   };
-  return (
-    method === "tools/call" &&
-    typeof params?.name === "string" &&
-    PUBLIC_TOOLS.has(params.name)
-  );
+  const tool = method === "tools/call" ? params?.name : undefined;
+  return typeof tool === "string" && PUBLIC_TOOLS.has(tool) ? tool : null;
 }

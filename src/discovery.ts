@@ -23,6 +23,8 @@
  *   /llms.txt                     llmstxt.org convention; a short pointer, not a second manual.
  *   /.well-known/glama.json       ONLY when SF_GLAMA_CLAIM holds a `glama_claim_...` token the owner
  *                                 generated in Glama (connector.json schema: `claim`). Absent = 404.
+ *   /.well-known/openai-apps-challenge  ONLY when SF_OPENAI_APPS_CHALLENGE holds the domain token
+ *                                 from OpenAI's plugin submission form. Absent = 404.
  *
  * NOT SERVED (each of these is requested in the access log and each is correctly a 404):
  *   /.well-known/agent.json, /agent-card.json  A2A agent cards. We are not an A2A agent.
@@ -215,6 +217,13 @@ function doc(
   return { status: 200, headers, body: method === "HEAD" ? "" : body };
 }
 
+const OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge";
+
+/** The public token OpenAI's plugin form gives us to prove we own this domain, exactly as given. */
+function openAiChallenge(): string | null {
+  return process.env.SF_OPENAI_APPS_CHALLENGE?.trim() || null;
+}
+
 /**
  * Resolve a discovery request, or return null when `pathname` is not a discovery path (the
  * caller then continues down its normal pipeline). Only GET / HEAD / OPTIONS are answered here.
@@ -251,6 +260,11 @@ export function handleDiscovery(
       cors: false,
     },
     [GLAMA_PATH]: { type: "application/json", body: glamaJson, cors: false },
+    [OPENAI_CHALLENGE_PATH]: {
+      type: "text/plain; charset=utf-8",
+      body: openAiChallenge,
+      cors: false,
+    },
   };
   if (!Object.prototype.hasOwnProperty.call(routes, pathname)) return null;
   const route = routes[pathname];
