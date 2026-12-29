@@ -128,6 +128,9 @@ function sampleBlock(samples: unknown[]): string {
       typeof r.impact === "number" && Number.isFinite(r.impact)
         ? `impact ${Math.round(r.impact)}`
         : "",
+      typeof r.similarity === "number" && Number.isFinite(r.similarity)
+        ? `similarity ${Math.round(r.similarity)}`
+        : "",
       r.topic ? `topic: ${str(r.topic)}` : "",
     ].filter(Boolean);
     const head = `${i + 1}. ${str(r.title) || "(untitled)"}${bits.length ? ` (${bits.join(", ")})` : ""}`;
@@ -182,6 +185,12 @@ function settingsText(data: Rec): string {
     [
       "Impact",
       typeof s.min_impact === "number" ? `${s.min_impact} or higher` : "",
+    ],
+    [
+      "Balance",
+      typeof s.impact_weight === "number" && s.impact_weight > 0
+        ? `${100 - s.impact_weight}% similarity to your project, ${s.impact_weight}% Impact`
+        : "",
     ],
     ["Only fields", names(s.fields)],
     ["Only mentioning", names(s.words)],
@@ -361,6 +370,14 @@ export function register(server: McpServer): void {
               .max(100)
               .optional()
               .describe("No email on a day nothing reaches it."),
+            impact_weight: z
+              .number()
+              .min(0)
+              .max(100)
+              .optional()
+              .describe(
+                "Percent of the ranking given to Impact, the rest to similarity. Default 0. 20 to 30: similarity first, some Impact; over 50 loses close papers. Only for a project described with create_watch q.",
+              ),
             fields: words("Only these arXiv categories, such as cs.CL."),
             words: words("Only papers that mention one of these."),
             muted_fields: words(),

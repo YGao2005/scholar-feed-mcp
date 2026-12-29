@@ -37,6 +37,7 @@
  *   POST   /watches          (create; body {name, novelty_min, seed:{...}})
  *   GET    /watches          (list, with pending_hits counts)
  *   GET    /watches/hits     (read-only pull; optional ?watch_id= & ?limit=)
+ *   GET    /digest/papers    (check_watches with day: all of one day's papers past the thresholds)
  *   POST   /watches/preview  (read-only dry-run of a v2 criteria spec)
  *   PATCH  /watches/{id}     (partial update: name / novelty_min / criteria)
  *   DELETE /watches/{id}     (remove; 204; idempotent)
@@ -44,7 +45,7 @@
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { client } from "../client.js";
+import { client, httpStatusOf } from "../client.js";
 import { fencePaperContent } from "./_untrusted.js";
 import {
   asStructuredObject,
@@ -81,6 +82,65 @@ function errorResult(error: unknown) {
     content: [{ type: "text" as const, text: `Error: ${message}` }],
     isError: true,
   };
+}
+
+interface DayPapers {
+  has_project: boolean;
+  day: string | null;
+  days: string[];
+  min_similarity: number;
+  min_impact: number;
+  impact_weight: number;
+  total: number;
+  papers: unknown[];
+}
+
+/** Every paper of one day past the thresholds: the list behind the digest email. */
+async function dayPapers(
+  day: string,
+  minSimilarity: number | undefined,
+  minImpact: number | undefined,
+  limit: number,
+) {
+  const params: Record<string, string> = { limit: String(limit) };
+  if (day !== "latest") params.day = day;
+  if (minSimilarity !== undefined)
+    params.min_similarity = String(minSimilarity);
+  if (minImpact !== undefined) params.min_impact = String(minImpact);
+
+  let data: DayPapers;
+  try {
+    data = await client.get<DayPapers>("/digest/papers", params);
+  } catch (error) {
+    if (httpStatusOf(error) === 404)
+      return errorResult(
+        new Error("The full list for a day is not available yet."),
+      );
+    throw error;
+  }
+  if (!data.has_project)
+    return text(
+      "No described project to compare papers with. Ask the user for a few sentences about their work, then call create_watch with them as q (over 120 characters).",
+    );
+
+  const { papers, ...rest } = data;
+  const bar = [
+    `similarity ${data.min_similarity} or higher`,
+    data.min_impact ? `Impact ${data.min_impact} or higher` : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const order = data.impact_weight
+    ? `ranked ${100 - data.impact_weight}% by similarity and ${data.impact_weight}% by Impact`
+    : "closest first";
+  const count =
+    papers.length < data.total
+      ? `Showing ${papers.length} of ${data.total} papers`
+      : `${data.total} ${data.total === 1 ? "paper" : "papers"}`;
+  return text(
+    `${count} added on ${data.day} with ${bar}, ${order}. Recent days: ${data.days.join(", ")}.\n\n${fencePaperContent(papers)}`,
+    { ...rest, hits: papers },
+  );
 }
 
 /** Find a watch by exact (case-insensitive) name, or null. */
@@ -215,7 +275,7 @@ export function register(server: McpServer): void {
       },
       outputSchema: statusOutput,
       description:
-        "Create a standing watch — evaluated daily against newly-indexed papers, surfacing new matches via the email digest and via check_watches. MUTATES. Get-or-create by name (re-creating with an existing name returns it unchanged — never errors on duplicate). TWO forms: (1) the v2 STRUCTURED filter via `criteria` (collections/authors/categories/text/has_code/min_novelty/similar, AND-composed) — the composable, agent-tunable form, recommended; tune it with preview_watch first, and edit later with update_watch. Structured watches rank by 'rising' (forecasted breakout impact) by default, and tighten with min_impact_pct for an anti-noise watch that surfaces only the breakout papers in your niche. (2) a single legacy seed selector (q OR collection_name OR collection_id OR anchor_paper_id); if `criteria` is given it takes precedence. Requires SF_API_KEY.",
+        "Create a standing watch — evaluated daily against newly-indexed papers, surfacing new matches via the email digest and via check_watches. MUTATES. Get-or-create by name (re-creating with an existing name returns it unchanged). TWO forms: (1) a STRUCTURED filter via `criteria`, recommended; edit it later with update_watch. Structured watches rank by 'rising' (forecasted breakout impact) by default; min_impact_pct keeps only the breakout papers. (2) one seed selector (q OR collection_name OR collection_id OR anchor_paper_id). Requires SF_API_KEY.",
       inputSchema: {
         name: z
           .string()
@@ -234,7 +294,9 @@ export function register(server: McpServer): void {
           .string()
           .min(1)
           .optional()
-          .describe("Semantic/keyword topic seed. One seed selector only."),
+          .describe(
+            "Topic, or a description of the user's project (over 120 characters) to match papers by similarity. One seed selector only.",
+          ),
         collection_name: z
           .string()
           .min(1)
@@ -364,7 +426,7 @@ export function register(server: McpServer): void {
       // `hits`, not `papers` — /watches/hits returns {hits, since}.
       outputSchema: hitsOutput,
       description:
-        "Pull new matching papers since the last digest delivery, in the same shape as search_papers results. Optionally scope to one watch by watch_name OR watch_id; omit both for all watches. Read-only and idempotent — does NOT advance any watermark (only digest delivery does), so it is safe to call repeatedly (no mark-on-read). This is the in-session 'anything new on my watches?' pull. Requires SF_API_KEY.",
+        "Pull new matching papers since the last digest delivery, in the same shape as search_papers results. Or set day for ALL of that day's papers close to the user's described project, past the thresholds, beyond the few in the email. Read-only and idempotent: nothing is marked as read. Requires SF_API_KEY.",
       inputSchema: {
         watch_name: z
           .string()
@@ -386,10 +448,55 @@ export function register(server: McpServer): void {
           .max(100)
           .default(50)
           .describe("Max hits to return (max 100)."),
+        day: z
+          .string()
+          .regex(/^(latest|\d{4}-\d{2}-\d{2})$/)
+          .optional()
+          .describe(
+            "'latest' or the YYYY-MM-DD of a digest email. Not with watch_name or watch_id.",
+          ),
+        min_similarity: z
+          .number()
+          .int()
+          .min(60)
+          .max(100)
+          .optional()
+          .describe("With day. Default 70; 66 to 68 widens the list."),
+        min_impact: z
+          .number()
+          .int()
+          .min(0)
+          .max(100)
+          .optional()
+          .describe(
+            "With day. 0 or 50 to 100. Default: the digest's min_impact.",
+          ),
       },
     },
-    async ({ watch_name, watch_id, limit }) => {
+    async ({
+      watch_name,
+      watch_id,
+      limit,
+      day,
+      min_similarity,
+      min_impact,
+    }) => {
       try {
+        if (day !== undefined) {
+          if (watch_name || watch_id)
+            return errorResult(
+              new Error(
+                "day covers every described project, so leave out watch_name and watch_id.",
+              ),
+            );
+          return await dayPapers(day, min_similarity, min_impact, limit);
+        }
+        if (min_similarity !== undefined || min_impact !== undefined)
+          return errorResult(
+            new Error(
+              "min_similarity and min_impact need day, such as day='latest'.",
+            ),
+          );
         let id = watch_id;
         if (!id && watch_name) {
           const existing = await findWatchByName(watch_name);
@@ -469,7 +576,7 @@ export function register(server: McpServer): void {
       },
       outputSchema: statusOutput,
       description:
-        "Update an existing watch in place — rename, change novelty_min, or RETARGET its structured filter `criteria`. MUTATES. Address by watch_id OR name. Changing criteria replaces the definition and clears the watch's pending hits (so stale matches don't deliver); the next daily eval repopulates. Structured watches rank by 'rising' (forecasted breakout impact) by default, and tighten with min_impact_pct for an anti-noise watch that surfaces only the breakout papers in your niche. Tune the new criteria with preview_watch first. Requires SF_API_KEY.",
+        "Update an existing watch in place — rename, change novelty_min, or RETARGET its structured filter `criteria`. MUTATES. Address by watch_id OR name. Changing criteria replaces the definition and clears the watch's pending hits (so stale matches don't deliver); the next daily eval repopulates. Tune the new criteria with preview_watch first. Requires SF_API_KEY.",
       inputSchema: {
         name: z
           .string()
@@ -564,7 +671,7 @@ export function register(server: McpServer): void {
       },
       outputSchema: previewWatchOutput,
       description:
-        "Dry-run a structured filter over recent papers WITHOUT creating a watch — the tuning loop. Returns {window_days, needs_similarity, match_count, sample} so you can iterate (add a category, raise min_novelty, switch the collection relation) before saving with create_watch. Structured watches rank by 'rising' (forecasted breakout impact) by default, and tighten with min_impact_pct for an anti-noise watch that surfaces only the breakout papers in your niche. NOTE: for a similarity filter, match_count is capped at 200 (the cosine fetch window) and so saturates at 200 on broad/hot topics — tune by the `sample` scores and narrow with categories/min_novelty (or a higher similar floor) rather than relying on match_count alone. Read-only. Requires SF_API_KEY.",
+        "Dry-run a structured filter over recent papers WITHOUT creating a watch — the tuning loop. Returns {window_days, needs_similarity, match_count, sample} so you can iterate (add a category, raise min_novelty, switch the collection relation) before saving with create_watch. NOTE: for a similarity filter, match_count is capped at 200 (the cosine fetch window) and so saturates at 200 on broad/hot topics — tune by the `sample` scores and narrow with categories/min_novelty (or a higher similar floor) rather than relying on match_count alone. Read-only. Requires SF_API_KEY.",
       inputSchema: {
         criteria: filterCriteria.describe("The structured filter to test."),
         recency_days: z

@@ -229,11 +229,11 @@ These MUTATE or read the authenticated user's account. The core read/search tool
 | `remove_from_collection` | Remove a paper from a collection (stays saved). | `arxiv_id`, `collection_name`, `collection_id` |
 | `create_watch` | Standing daily-evaluated saved search; get-or-create by name. Define it with a structured `criteria` filter (recommended) or a single seed selector. | `name`, `novelty_min`, `criteria`, `recency_days`, `q`, `collection_name`, `collection_id`, `anchor_paper_id` |
 | `list_watches` | List watches with summary, `last_evaluated_at`, and `pending_hits`. | (none) |
-| `check_watches` | Pull new matches since the last digest (read-only, idempotent). | `watch_name`, `watch_id`, `limit` |
+| `check_watches` | Pull new matches since the last digest, or with `day` all of one day's papers close to your described project, past the thresholds you set (read-only, idempotent). | `watch_name`, `watch_id`, `limit`, `day`, `min_similarity`, `min_impact` |
 | `update_watch` | Edit a watch in place: rename, change `novelty_min`, or retarget its structured `criteria` (clears pending hits). Address by name or id. | `name`, `watch_id`, `new_name`, `novelty_min`, `criteria`, `recency_days` |
 | `preview_watch` | Dry-run a structured `criteria` filter over recent papers without creating a watch; returns `match_count` and a `sample` to tune before saving. Read-only. | `criteria`, `recency_days` |
 | `delete_watch` | Delete a watch by name or id (idempotent). | `name`, `watch_id` |
-| `setup_digest` | Read or change your whole email digest: topics, sources (including the top new papers overall), days, number of papers, minimum Impact, fields, words and authors to keep out, and detail. No arguments shows the current digest; `confirm=true` saves. | `topics`, `remove_topics`, `cadence`, `settings`, `confirm` |
+| `setup_digest` | Read or change your whole email digest: topics, sources (including the top new papers overall), days, number of papers, minimum Impact, the balance of similarity and Impact, fields, words and authors to keep out, and detail. No arguments shows the current digest; `confirm=true` saves. | `topics`, `remove_topics`, `cadence`, `settings`, `confirm` |
 | `find_gaps` | "What am I missing?" for a collection or topic: foundational + frontier work you haven't saved (read-only, **Pro**). | `collection_name`, `collection_id`, `topic`, `scope`, `limit` |
 | `ask_library` | "Answer from my saved set": a cited synthesis over your library or one collection, grounded only in papers you've saved (read-only). The inverse of `find_gaps`. **Free 20/month, then Pro 200/day.** | `question`, `collection_name`, `collection_id`, `limit` |
 
