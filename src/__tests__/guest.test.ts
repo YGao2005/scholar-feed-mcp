@@ -15,6 +15,8 @@ const CLAUDE_IP = "160.79.106.35";
 /** What the backend saw per call: the key, and whether it was marked as a guest. */
 const seen: Array<{ key?: string; guest?: string | string[] }> = [];
 let spent = false;
+/** When set, the backend refuses with this body. */
+let refusal: { status: number; body: object } | null = null;
 let backend: Server;
 const saved: Record<string, string | undefined> = {};
 
@@ -28,6 +30,11 @@ before(async () => {
       key: req.headers.authorization,
       guest: req.headers["x-sf-guest"],
     });
+    if (refusal) {
+      res.writeHead(refusal.status, { "content-type": "application/json" });
+      res.end(JSON.stringify(refusal.body));
+      return;
+    }
     res.writeHead(spent ? 429 : 200, { "content-type": "application/json" });
     res.end(
       JSON.stringify(
@@ -235,6 +242,47 @@ describe("ChatGPT guests", () => {
       "User-Agent": "openai-mcp/1.0.0",
     });
     assert.deepEqual(reply.backend, [{ key: undefined, guest: undefined }]);
+  });
+
+  it("states a plan limit to ChatGPT without offering an upgrade", async () => {
+    const signedIn = { Authorization: "Bearer sf_own" };
+    const offer = /pricing|upgrade|trial|\$|\bPro\b/i;
+    const walls = [
+      {
+        status: 429,
+        body: {
+          code: "quota_exceeded",
+          scope: "account",
+          detail:
+            "Free plan limit reached: 500 calls a month, calls made during a trial included. Pro allows 10,000 calls a month for $6 a month: upgrade at https://www.scholarfeed.org/pricing.",
+          limit: 500,
+          resets: "2027-02-01",
+          upgrade_url: "https://www.scholarfeed.org/pricing",
+        },
+        says: /limit of its current plan \(500\).*2027-02-01/,
+      },
+      {
+        status: 403,
+        body: {
+          error: "pro_required",
+          message: "Gap analysis is a Pro feature.",
+          upgrade_url: "https://www.scholarfeed.org/pricing",
+        },
+        says: /not part of this account's current plan/,
+      },
+    ];
+    try {
+      for (const { says, ...wall } of walls) {
+        refusal = wall;
+        const chatGpt = await post(search, { ...fromChatGpt, ...signedIn });
+        assert.match(chatGpt.body, says);
+        assert.doesNotMatch(chatGpt.body, offer);
+        const claude = await post(search, { ...fromClaude, ...signedIn });
+        assert.match(claude.body, /pricing/);
+      }
+    } finally {
+      refusal = null;
+    }
   });
 
   it("keeps the last good address list when a refresh fails", async () => {

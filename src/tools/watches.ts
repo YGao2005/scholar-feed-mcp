@@ -571,7 +571,7 @@ export function register(server: McpServer): void {
       title: "Update Watch",
       annotations: {
         readOnlyHint: false,
-        destructiveHint: false,
+        destructiveHint: true,
         openWorldHint: false,
       },
       outputSchema: statusOutput,
