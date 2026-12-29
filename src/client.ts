@@ -28,6 +28,8 @@ import { isV4Only } from "./toolset.js";
 
 const DEFAULT_BASE_URL = "https://api.scholarfeed.org/api/v1";
 const DEFAULT_TIMEOUT_MS = 30_000;
+const BUSY_STATUSES = new Set([502, 503, 504]);
+const RETRY_IF_WITHIN_MS = 16_000;
 
 // SF_API_BASE_URL is a self-hosting / testing override. It is the fetch target
 // AND receives the `Authorization: Bearer` key, so whoever sets this env var is
@@ -750,7 +752,7 @@ class ScholarFeedClient {
       url = `${url}?${search.toString()}`;
     }
 
-    const response = await this.fetchWithTimeout(url, {
+    const response = await this.getRetryingOnce(url, {
       method: "GET",
       headers: requestHeaders({ Accept: "application/json" }),
     });
@@ -852,6 +854,31 @@ class ScholarFeedClient {
           "This is usually a transient upstream or proxy error — try again shortly.",
       );
     }
+  }
+
+  /**
+   * A read that failed because the server was busy or restarting gets one more try. The usual
+   * case is a search on a cold cache: the first try times out after 10 to 12 s and the next one
+   * takes about 1 s. A first try slower than RETRY_IF_WITHIN_MS is not repeated, because the
+   * assistant's own time limit on the tool call is near.
+   */
+  private async getRetryingOnce(
+    url: string,
+    init: RequestInit,
+  ): Promise<Response> {
+    const started = Date.now();
+    const first = await this.fetchWithTimeout(url, init);
+    if (
+      !BUSY_STATUSES.has(first.status) ||
+      Date.now() - started > RETRY_IF_WITHIN_MS
+    ) {
+      return first;
+    }
+    const waitSeconds = Math.min(retryAfterSeconds(first) ?? 1, 3);
+    console.error(`[client] ${first.status}, retrying once`);
+    await first.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
+    return this.fetchWithTimeout(url, init);
   }
 
   /**
