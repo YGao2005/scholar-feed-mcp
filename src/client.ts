@@ -52,8 +52,18 @@ function getBaseUrl(): string {
 // remote request.
 function getApiKey(): string | null {
   const creds = getCurrentCreds();
-  if (creds) return creds.apiKey;
-  return process.env.SF_API_KEY ?? null;
+  const raw = creds ? creds.apiKey : (process.env.SF_API_KEY ?? null);
+  // An empty or whitespace-only value is NO key, not a bad key: MCP configs
+  // commonly expand an unset variable to "" (e.g. "SF_API_KEY": "${SF_API_KEY}"),
+  // and authHeaders() already omits the header for a falsy key. Without this
+  // normalisation the rest of the client disagreed — isMissingCredentials()
+  // saw a non-null "" and reported a 401 as "invalid or has been revoked"
+  // for a request that sent no Authorization header at all, signInGuidance()
+  // stayed silent, and isSignedInStdio() claimed a signed-in process. Trimming
+  // also rescues a copy-pasted key with surrounding whitespace, which would
+  // otherwise go out as a malformed `Bearer   sf_...  ` header.
+  const key = raw?.trim();
+  return key ? key : null;
 }
 
 function getTimeoutMs(): number {
