@@ -91,6 +91,17 @@ describe("search_papers handler", () => {
     assert.strictEqual(url.searchParams.get("q"), "test");
   });
 
+  it("passes the ICLR decision and review score through", async () => {
+    const { url } = await invoke("search_papers", {
+      q: "test",
+      iclr_decision: "rejected",
+      iclr_score_min: 6,
+    });
+    assert.ok(url);
+    assert.strictEqual(url.searchParams.get("iclr_decision"), "rejected");
+    assert.strictEqual(url.searchParams.get("iclr_score_min"), "6");
+  });
+
   it("passes sort=trending through", async () => {
     const { url } = await invoke("search_papers", {
       q: "x",
