@@ -99,9 +99,9 @@ export function buildServerCard(version: string): Record<string, unknown> {
           {
             name: "Authorization",
             description:
-              "Optional. Omit it to use the server anonymously (200 calls/month). " +
+              "Optional. Omit it to use the server anonymously (50 calls/month). " +
               "Send a free Scholar Feed API key as a Bearer token to run as your account " +
-              "(500/month free, 10,000/month Pro). OAuth sign-in is also supported.",
+              "(100/month free, 10,000/month Pro). OAuth sign-in is also supported.",
             isRequired: false,
             isSecret: true,
             value: "Bearer {sf_api_key}",
@@ -157,7 +157,7 @@ export function llmsTxt(): string {
 > Hosted Model Context Protocol server for Scholar Feed: 600,000+ CS/AI/ML arXiv papers with LLM analysis, a citation graph, foundational-lineage lookup and full-text sections.
 
 - Endpoint: ${url} (Streamable HTTP, POST only; a browser GET returns a 405 page that explains this)
-- Auth: none (anonymous, 200 calls/month), \`Authorization: Bearer sf_...\` (free key: 500/month, Pro: 10,000/month), or OAuth (RFC 9728 metadata at ${origin}/.well-known/oauth-protected-resource)
+- Auth: none (anonymous, 50 calls/month), \`Authorization: Bearer sf_...\` (free key: 100/month, Pro: 10,000/month), or OAuth (RFC 9728 metadata at ${origin}/.well-known/oauth-protected-resource)
 - Server card (MCP SEP-2127): ${origin}${SERVER_CARD_PATH}
 - AI catalog: ${origin}${AI_CATALOG_PATH}
 - Setup for Claude, Claude Code, Codex, Cursor, VS Code, Gemini CLI and ChatGPT: https://www.scholarfeed.org/developers

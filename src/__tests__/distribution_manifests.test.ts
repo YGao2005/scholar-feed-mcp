@@ -12,7 +12,7 @@
  *     stale. `scripts/sync-manifests.mjs` fixes it; this test keeps it fixed.
  *
  *  2. RETIRED PRICING. mig 173 replaced the daily caps with a monthly meter
- *     (200 anon / 500 free / 10,000 Pro), but smithery.yaml, manifest.json and
+ *     (50 anon / 100 free / 10,000 Pro), but smithery.yaml, manifest.json and
  *     the Docker entry still advertised "100 calls/day" and "1,000/day" —
  *     a free tier ~60x larger than reality. A plain web search for the product
  *     still returns the retired numbers, because directories are what search
@@ -20,7 +20,7 @@
  *     what the product costs, not a typo.
  *
  * The quota numbers below are asserted against backend/api/quotas.py
- * (ANON_MONTHLY_LIMIT=200, FREE_MONTHLY_LIMIT=500, PRO_MONTHLY_LIMIT=10_000)
+ * (NEW_ANON_MONTHLY_LIMIT=50, NEW_FREE_MONTHLY_LIMIT=100, PRO_MONTHLY_LIMIT=10_000)
  * and backend/api/metering.py (FREE_MONTHLY_LIMITS.ask_library=20). If the
  * backend defaults change, this test SHOULD fail — that is the point.
  */
@@ -102,8 +102,8 @@ test("the monthly quota is stated correctly wherever quota copy appears", () => 
   // legitimately not mention quotas at all.
   const MENTIONS_QUOTA =
     /calls?\s*\/\s*month|calls? a month|requests?\/month|per month/i;
-  const CORRECT_ANON = /\b200\b/;
-  const CORRECT_FREE = /\b500\b/;
+  const CORRECT_ANON = /\b50\b/;
+  const CORRECT_FREE = /\b100\b/;
 
   let checked = 0;
   for (const file of COPY_SURFACES) {
@@ -114,12 +114,12 @@ test("the monthly quota is stated correctly wherever quota copy appears", () => 
     assert.match(
       text,
       CORRECT_ANON,
-      `${file} states a monthly quota but never mentions 200 (anon)`,
+      `${file} states a monthly quota but never mentions 50 (anon)`,
     );
     assert.match(
       text,
       CORRECT_FREE,
-      `${file} states a monthly quota but never mentions 500 (free)`,
+      `${file} states a monthly quota but never mentions 100 (free)`,
     );
   }
   assert.ok(

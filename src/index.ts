@@ -48,8 +48,8 @@ registerPrompts(server);
 async function main(): Promise<void> {
   if (!process.env.SF_API_KEY) {
     console.error(
-      "Scholar Feed MCP: running without API key (anonymous mode, 200 calls/month).\n" +
-        "For a higher quota (500/month per account) and your library, set SF_API_KEY in your MCP config.\n" +
+      "Scholar Feed MCP: running without API key (anonymous mode, 50 calls/month).\n" +
+        "For a higher quota (100/month per account) and your library, set SF_API_KEY in your MCP config.\n" +
         "Get a free key at https://www.scholarfeed.org/settings",
     );
   }

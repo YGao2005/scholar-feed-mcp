@@ -53,7 +53,7 @@ export function landingPageHtml(): string {
 <li><strong>Claude Code</strong>: <code>claude mcp add --transport http scholar-feed https://mcp.scholarfeed.org/mcp</code></li>
 <li><strong>Codex, Cursor, VS Code, Gemini CLI, ChatGPT</strong>: copy-paste steps at <a href="https://www.scholarfeed.org/developers">scholarfeed.org/developers</a>.</li>
 </ul>
-<p>No sign-in is needed for the first 200 calls a month. Free API keys and the tool reference: <a href="https://www.scholarfeed.org/developers">scholarfeed.org/developers</a>. Machine-readable: <a href="/mcp/server-card">server card</a>, <a href="/.well-known/ai-catalog.json">AI catalog</a>.</p>
+<p>No sign-in is needed for the first 50 calls a month. Free API keys and the tool reference: <a href="https://www.scholarfeed.org/developers">scholarfeed.org/developers</a>. Machine-readable: <a href="/mcp/server-card">server card</a>, <a href="/.well-known/ai-catalog.json">AI catalog</a>.</p>
 </body>
 </html>
 `;
@@ -144,8 +144,8 @@ env = { SF_API_KEY = "sf_your_key_here" }</code></pre>
 
 <h2>Using this URL directly</h2>
 <p>If your client supports remote streamable HTTP, use <code>POST</code> to this
-endpoint. Without a key you get 200 calls/month; send
-<code>Authorization: Bearer sf_your_key_here</code> (free key: 500/month, and your library) or
+endpoint. Without a key you get 50 calls/month; send
+<code>Authorization: Bearer sf_your_key_here</code> (free key: 100/month, and your library) or
 sign in with OAuth.</p>
 
 <footer>

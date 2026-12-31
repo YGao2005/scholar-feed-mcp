@@ -4,6 +4,9 @@
 
 ### Changed
 
+- **The free allowance is smaller from January 1, 2027**: 100 calls a month for accounts created
+  from that day on (was 500), and 50 without an account (was 200). Free accounts created earlier
+  keep 500. Pro stays at 10,000.
 - **People in the Claude apps can search before they sign in** when lazy sign-in is on
   (`SF_MCP_LAZY_SIGNIN=1`, still off by default). Every other tool asks them to sign in, and so
   does search once the backend's daily total for guests is spent. This replaces

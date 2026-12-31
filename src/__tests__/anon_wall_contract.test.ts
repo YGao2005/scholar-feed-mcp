@@ -135,9 +135,9 @@ for (const name of WALL_NAMES) {
 describe("anonymous wall: copy an agent can relay", () => {
   it("monthly wall names the limit, the reset date and what signing up buys", async () => {
     const msg = await messageFor(WALLS.monthly_anon, {});
-    assert.match(msg, /200 free anonymous requests/);
+    assert.match(msg, /50 free anonymous requests/);
     assert.match(msg, /resets 2027-01-01/);
-    assert.match(msg, /500 a month/);
+    assert.match(msg, /100 a month/);
     assert.match(msg, /14 days of Pro \(10,000 a month\)/);
   });
 
@@ -165,7 +165,7 @@ describe("anonymous wall: copy an agent can relay", () => {
         code: "quota_exceeded",
         scope: "account",
         detail:
-          "Monthly request quota reached (500/500 calls this month, resets 2027-01-01). Pro raises it to 10,000 calls a month: ask your user to upgrade at https://www.scholarfeed.org/pricing, or wait for the reset.",
+          "Monthly request quota reached (100/100 calls this month, resets 2027-01-01). Pro raises it to 10,000 calls a month: ask your user to upgrade at https://www.scholarfeed.org/pricing, or wait for the reset.",
         upgrade_url: "https://www.scholarfeed.org/pricing",
       },
     };

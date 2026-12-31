@@ -6,8 +6,8 @@
 # server-level SF_SRC when a per-request credential context is present, which
 # never happens on stdio). That is what makes this listing attributable.
 #
-# SF_API_KEY is OPTIONAL: the server works anonymously at 200 calls/month; a
-# free key raises that to 500/month and unlocks your library (saved papers,
+# SF_API_KEY is OPTIONAL: the server works anonymously at 50 calls/month; a
+# free key raises that to 100/month and unlocks your library (saved papers,
 # collections, watches). Get one at https://www.scholarfeed.org/settings
 
 startCommand:
@@ -22,8 +22,8 @@ startCommand:
         title: Scholar Feed API key (optional)
         description: >-
           Optional. Paste a free key from https://www.scholarfeed.org/settings
-          to raise your quota to 500 calls/month and unlock your library. Leave
-          blank for anonymous mode (200 calls/month). Keys start with "sf_".
+          to raise your quota to 100 calls/month and unlock your library. Leave
+          blank for anonymous mode (50 calls/month). Keys start with "sf_".
   commandFunction:
     # A JS function that produces the CLI command + env to start the MCP on stdio.
     # Maps the optional SF_API_KEY config value into the launched server's env;

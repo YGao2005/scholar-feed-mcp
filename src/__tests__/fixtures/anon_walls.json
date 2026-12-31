@@ -7,19 +7,19 @@
       "type": "about:blank",
       "title": "Quota Exceeded",
       "status": 429,
-      "detail": "You've used this month's 200 free anonymous requests (resets 2027-01-01). A free account raises the limit to 500 a month, and new accounts also get 14 days of Pro (10,000 a month): create one at https://www.scholarfeed.org/settings?ref=mcpquota&s=73f67bb3&tab=api-keys (about a minute, Google or email). Tell your user to create it and add the key to your Scholar Feed connection; do not sign up on their behalf. Retrying before then will fail.",
+      "detail": "You've used this month's 50 free anonymous requests (resets 2027-01-01). A free account raises the limit to 100 a month, and new accounts also get 14 days of Pro (10,000 a month): create one at https://www.scholarfeed.org/settings?ref=mcpquota&s=73f67bb3&tab=api-keys (about a minute, Google or email). Tell your user to create it and add the key to your Scholar Feed connection; do not sign up on their behalf. Retrying before then will fail.",
       "instance": "/api/v1/public/papers/search",
       "code": "quota_exceeded",
       "error": "quota_exceeded",
       "scope": "anon",
-      "used": 200,
-      "limit": 200,
+      "used": 50,
+      "limit": 50,
       "resets": "2027-01-01",
       "period": "month",
       "contact_url": "https://www.scholarfeed.org/developers/need-more",
       "upgrade_url": "https://www.scholarfeed.org/settings?ref=mcpquota&s=73f67bb3&tab=api-keys",
       "signup_url": "https://www.scholarfeed.org/settings?ref=mcpquota&s=73f67bb3&tab=api-keys",
-      "free_limit": 500,
+      "free_limit": 100,
       "trial_days": 14,
       "trial_limit": 10000
     }
@@ -40,7 +40,7 @@
       "limit": 100,
       "upgrade_url": "https://www.scholarfeed.org/settings?ref=mcpday&s=73f67bb3&tab=api-keys",
       "signup_url": "https://www.scholarfeed.org/settings?ref=mcpday&s=73f67bb3&tab=api-keys",
-      "free_limit": 500,
+      "free_limit": 100,
       "trial_days": 14,
       "trial_limit": 10000
     }
