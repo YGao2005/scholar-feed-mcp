@@ -47,7 +47,7 @@ export function register(server: McpServer): void {
           ])
           .optional()
           .describe(
-            "Result ranking — a relevance↔impact dial plus time-based and adoption orders. 'relevance' (default) = best topical match. 'balanced' = relevant AND well-cited. 'impactful' = the most-cited (proven-influential) papers among those relevant to the query — use this for 'the important/seminal papers on topic X'. 'trending' = rising/FORECAST impact (impact_pct, last ~90 days) — use for 'what's hot/new in X', NOT for established work. 'recent' = newest first. 'community' = GitHub adoption (stars + star-velocity) — surfaces the papers practitioners are actually running/building on, independent of citations. COVERAGE CAVEAT (the analogue of impact_min's ~90-day hole): an unfetched repo stores 0 rather than NULL, and coverage skews heavily toward recently-published papers, so most older papers with a repo currently rank as 0-star and sink — 'community' reflects measured adoption, not corpus-wide adoption. Proven impact ('impactful'/'balanced') ranks by real citations; 'trending' is a model prediction; 'community' is real-world engineering traction within its window. Pair with get_foundational_lineage for a topic's canonical roots.",
+            "Result ranking — a relevance↔impact dial plus time-based and adoption orders. 'relevance' (default) = best topical match. 'balanced' = relevant AND well-cited. 'impactful' = a blend led by citation count, not a strict citation order — use this for 'the important/seminal papers on topic X'. 'trending' = rising/FORECAST impact (impact_pct, last ~90 days) — use for 'what's hot/new in X', NOT for established work. 'recent' = newest first. 'community' = GitHub adoption (stars + star-velocity) — surfaces the papers practitioners are actually running/building on, independent of citations. COVERAGE CAVEAT: stars are measured mostly for recent papers, so older papers with a repo sink — 'community' reflects measured adoption, not corpus-wide adoption. Pair with get_foundational_lineage for a topic's canonical roots.",
           ),
         anchor_paper_id: z
           .string()
@@ -127,6 +127,27 @@ export function register(server: McpServer): void {
           .describe(
             "Only papers published on or before this date, 'YYYY-MM-DD'. Pair with published_after for an explicit window.",
           ),
+        iclr_decision: z
+          .enum([
+            "accepted",
+            "oral",
+            "spotlight",
+            "poster",
+            "rejected",
+            "withdrawn",
+          ])
+          .optional()
+          .describe(
+            "Only papers submitted to ICLR 2017-2025 with this decision. Needs q or a browse sort.",
+          ),
+        iclr_score_min: z
+          .number()
+          .min(1)
+          .max(10)
+          .optional()
+          .describe(
+            "Minimum mean ICLR review score (1-10; most years' median is near 5.75).",
+          ),
         mode: z
           .enum(["keyword", "semantic"])
           .optional()
@@ -182,6 +203,8 @@ export function register(server: McpServer): void {
       github_url_exists,
       published_after,
       published_before,
+      iclr_decision,
+      iclr_score_min,
       mode,
       cursor,
       page,
@@ -248,6 +271,9 @@ export function register(server: McpServer): void {
           params.published_after = published_after;
         if (published_before !== undefined)
           params.published_before = published_before;
+        if (iclr_decision !== undefined) params.iclr_decision = iclr_decision;
+        if (iclr_score_min !== undefined)
+          params.iclr_score_min = String(iclr_score_min);
         // Default to semantic search — keyword sorts by rank_score (not relevance),
         // which is wrong for natural-language queries (audit 2026-05-14).
         params.mode = mode ?? "semantic";
