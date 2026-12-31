@@ -57,6 +57,8 @@ export interface RequestCreds {
   client?: string | null;
   /** Set when the caller is a guest (guest.ts): told when the backend's guest total is spent. */
   guest?: { limitReached(): void };
+  /** OpenAI's plugin rules forbid plan offers, so a ChatGPT caller gets none (see plan-offers.ts). */
+  noPlanOffers?: boolean;
 }
 
 /**

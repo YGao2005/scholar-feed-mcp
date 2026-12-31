@@ -504,6 +504,15 @@ describe("setup_digest: plan limit", () => {
     assert.equal(t.split("https://www.scholarfeed.org/pricing").length - 1, 1);
   });
 
+  it("says only that the limit is reached when plan offers are not allowed", async () => {
+    const creds = { apiKey: "sf_x", sessionId: "s", noPlanOffers: true };
+    const { result } = await credsStore.run(creds, () =>
+      run({ topics: ["a topic", "b topic"] }, { json: OVER }),
+    );
+    assert.match(textOf(result), /over the plan limit: KV cache; LLM agents/);
+    assert.doesNotMatch(JSON.stringify(result), /pricing|upgrade/i);
+  });
+
   it("adds a same-site upgrade_url the message does not carry", async () => {
     const msg = {
       ...OVER,

@@ -341,6 +341,9 @@ const authorObject = z
     research_topics: z.array(z.string()).optional(),
     semantic_scholar_id: z.string().nullable().optional(),
     years_active: z.number().nullable().optional(),
+    // Topic search only: how many of their papers matched, and the best three.
+    topic_paper_count: z.number().nullable().optional(),
+    topic_papers: z.array(z.object({}).catchall(z.unknown())).optional(),
   })
   .catchall(z.unknown());
 

@@ -33,6 +33,12 @@ import {
   prefersHtml,
 } from "./server-info.js";
 import { faviconBytes } from "./favicon-asset.js";
+import {
+  chatGptSignInReply,
+  declareSignIn,
+  keepChatGptAddressesFresh,
+  speaksChatGpt,
+} from "./http/chatgpt.js";
 import { handleDiscovery } from "./discovery.js";
 import { runWithCreds, type RequestCreds } from "./http/credentials.js";
 import { lazySignInEnabled, signInChallenge } from "./http/lazy-signin.js";
@@ -209,6 +215,9 @@ async function handleMcpPost(
     ...requestAttribution(req, clientIpHeader),
   };
 
+  const chatGpt = lazySignIn && speaksChatGpt(creds);
+  if (chatGpt) creds.noPlanOffers = true;
+
   if (lazySignIn) {
     const challenge = signInChallenge(
       req.header("authorization"),
@@ -217,6 +226,10 @@ async function handleMcpPost(
     );
     if (challenge) {
       early = "sign_in_challenge";
+      if (chatGpt) {
+        res.json(chatGptSignInReply(challenge.id));
+        return;
+      }
       res.setHeader("WWW-Authenticate", bearerChallenge());
       res.status(401).json({
         jsonrpc: "2.0",
@@ -233,6 +246,10 @@ async function handleMcpPost(
   if (tool) {
     if (!guests.allows(tool)) {
       early = "sign_in_challenge";
+      if (chatGpt) {
+        res.json(chatGptSignInReply(req.body.id ?? null));
+        return;
+      }
       unauthorizedResponse(res);
       return;
     }
@@ -248,6 +265,7 @@ async function handleMcpPost(
         instructions: serverInstructions(),
       }),
   );
+  if (chatGpt) declareSignIn(server);
   runWithToolset(toolset, () => registerAllTools(server));
   registerPrompts(server);
 
@@ -503,6 +521,7 @@ if (invokedDirectly) {
     );
   }
   const port = Number(process.env.PORT) || 3000;
+  keepChatGptAddressesFresh();
   app.listen(port, () => {
     console.error(`Scholar Feed MCP (remote/HTTP) listening on :${port}/mcp`);
   });

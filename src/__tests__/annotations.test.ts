@@ -37,12 +37,10 @@ const READ_ONLY_TOOLS = [
 
 const WRITE_NON_DESTRUCTIVE_TOOLS = [
   "save_paper",
-  "annotate_paper",
   "like_paper",
   "create_collection",
   "add_to_collection",
   "create_watch",
-  "update_watch",
   "setup_digest",
 ] as const;
 
@@ -50,6 +48,9 @@ const DESTRUCTIVE_TOOLS = [
   "unsave_paper",
   "remove_from_collection",
   "delete_watch",
+  // These replace what the user had.
+  "annotate_paper",
+  "update_watch",
 ] as const;
 
 const ALL_TOOLS = [

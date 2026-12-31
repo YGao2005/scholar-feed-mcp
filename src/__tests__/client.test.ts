@@ -67,6 +67,49 @@ describe("client auth headers", () => {
   });
 });
 
+describe("client retry of a read on a busy server", () => {
+  const original = globalThis.fetch;
+  function respondWith(...statuses: number[]): { calls: number } {
+    const seen = { calls: 0 };
+    globalThis.fetch = (async () => {
+      const status = statuses[Math.min(seen.calls, statuses.length - 1)];
+      seen.calls++;
+      return new Response(JSON.stringify({ ok: status === 200 }), { status });
+    }) as typeof fetch;
+    return seen;
+  }
+
+  it("answers from the second try when the first was a 503", async () => {
+    const seen = respondWith(503, 200);
+    try {
+      assert.deepStrictEqual(await client.get("/public/papers/search"), {
+        ok: true,
+      });
+      assert.strictEqual(seen.calls, 2);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+
+  it("gives up after the second 503, and never repeats a write or a 4xx", async () => {
+    try {
+      let seen = respondWith(503);
+      await assert.rejects(client.get("/public/papers/search"));
+      assert.strictEqual(seen.calls, 2);
+
+      seen = respondWith(503);
+      await assert.rejects(client.post("/interactions/save", {}));
+      assert.strictEqual(seen.calls, 1);
+
+      seen = respondWith(404);
+      await assert.rejects(client.get("/public/papers/x"));
+      assert.strictEqual(seen.calls, 1);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
 describe("client session header", () => {
   it("stamps a stable X-SF-Session UUID on every request, across verbs", async () => {
     await withStub({}, {}, async (calls) => {

@@ -24,10 +24,13 @@
 import { randomUUID } from "node:crypto";
 import { clientFamily } from "./http/client-family.js";
 import { getCurrentCreds } from "./http/credentials.js";
+import { withoutPlanOffer } from "./plan-offers.js";
 import { isV4Only } from "./toolset.js";
 
 const DEFAULT_BASE_URL = "https://api.scholarfeed.org/api/v1";
 const DEFAULT_TIMEOUT_MS = 30_000;
+const BUSY_STATUSES = new Set([502, 503, 504]);
+const RETRY_IF_WITHIN_MS = 16_000;
 
 // SF_API_BASE_URL is a self-hosting / testing override. It is the fetch target
 // AND receives the `Authorization: Bearer` key, so whoever sets this env var is
@@ -750,7 +753,7 @@ class ScholarFeedClient {
       url = `${url}?${search.toString()}`;
     }
 
-    const response = await this.fetchWithTimeout(url, {
+    const response = await this.getRetryingOnce(url, {
       method: "GET",
       headers: requestHeaders({ Accept: "application/json" }),
     });
@@ -855,6 +858,31 @@ class ScholarFeedClient {
   }
 
   /**
+   * A read that failed because the server was busy or restarting gets one more try. The usual
+   * case is a search on a cold cache: the first try times out after 10 to 12 s and the next one
+   * takes about 1 s. A first try slower than RETRY_IF_WITHIN_MS is not repeated, because the
+   * assistant's own time limit on the tool call is near.
+   */
+  private async getRetryingOnce(
+    url: string,
+    init: RequestInit,
+  ): Promise<Response> {
+    const started = Date.now();
+    const first = await this.fetchWithTimeout(url, init);
+    if (
+      !BUSY_STATUSES.has(first.status) ||
+      Date.now() - started > RETRY_IF_WITHIN_MS
+    ) {
+      return first;
+    }
+    const waitSeconds = Math.min(retryAfterSeconds(first) ?? 1, 3);
+    console.error(`[client] ${first.status}, retrying once`);
+    await first.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
+    return this.fetchWithTimeout(url, init);
+  }
+
+  /**
    * fetch() wrapper that enforces a request timeout via AbortSignal.timeout.
    * An unbounded fetch can hang a tool call forever if the backend stalls;
    * the timeout turns that into a clear, actionable error instead.
@@ -901,9 +929,13 @@ class ScholarFeedClient {
    * Logs status and error code to stderr; throws a clean message.
    */
   private async throwApiError(response: Response): Promise<never> {
+    const body = await response.text();
     try {
-      return await this.buildApiError(response);
+      return this.buildApiError(response, body);
     } catch (err) {
+      if (err instanceof Error && [402, 403, 429].includes(response.status)) {
+        err.message = withoutPlanOffer(err.message, body);
+      }
       // Tag the error with the HTTP status WITHOUT touching its message, so a caller that must
       // branch on "was this a 404" (the v4 read tool's fallback) does not have to parse prose.
       if (err instanceof Error) {
@@ -913,8 +945,7 @@ class ScholarFeedClient {
     }
   }
 
-  private async buildApiError(response: Response): Promise<never> {
-    const body = await response.text();
+  private buildApiError(response: Response, body: string): never {
     // Status and error code only: bodies can carry paper ids, request ids and session fragments.
     console.error(
       `[client] API error ${response.status} code=${errorCode(body)}`,

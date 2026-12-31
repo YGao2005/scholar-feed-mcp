@@ -9,11 +9,14 @@ import http, { type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { createApp, type CreateAppOptions } from "../server-http.js";
 import { createGuestAccess, guestTool } from "../http/guest.js";
+import { refreshChatGptAddresses } from "../http/chatgpt.js";
 
 const CLAUDE_IP = "160.79.106.35";
 /** What the backend saw per call: the key, and whether it was marked as a guest. */
 const seen: Array<{ key?: string; guest?: string | string[] }> = [];
 let spent = false;
+/** When set, the backend refuses with this body. */
+let refusal: { status: number; body: object } | null = null;
 let backend: Server;
 const saved: Record<string, string | undefined> = {};
 
@@ -27,6 +30,11 @@ before(async () => {
       key: req.headers.authorization,
       guest: req.headers["x-sf-guest"],
     });
+    if (refusal) {
+      res.writeHead(refusal.status, { "content-type": "application/json" });
+      res.end(JSON.stringify(refusal.body));
+      return;
+    }
     res.writeHead(spent ? 429 : 200, { "content-type": "application/json" });
     res.end(
       JSON.stringify(
@@ -61,7 +69,12 @@ async function post(
   payload: unknown,
   headers: Record<string, string>,
   opts: CreateAppOptions = {},
-): Promise<{ status: number; challenge: string | null; backend: typeof seen }> {
+): Promise<{
+  status: number;
+  challenge: string | null;
+  backend: typeof seen;
+  body: string;
+}> {
   seen.length = 0;
   const app = createApp({
     enableJsonResponse: true,
@@ -86,8 +99,9 @@ async function post(
         body: JSON.stringify(payload),
       },
     );
-    await res.text();
+    const body = await res.text();
     return {
+      body,
       status: res.status,
       challenge: res.headers.get("www-authenticate"),
       backend: [...seen],
@@ -169,5 +183,112 @@ describe("guest calls", () => {
     assert.equal(guests.allows("search_papers"), false);
     now += 120_000;
     assert.equal(guests.allows("search_papers"), true);
+  });
+});
+
+describe("ChatGPT guests", () => {
+  const CHATGPT_IP = "9.234.96.200";
+  const fromChatGpt = { "x-real-ip": CHATGPT_IP };
+  const list = (body: unknown, status = 200) =>
+    refreshChatGptAddresses(async () => Response.json(body, { status }));
+
+  before(() => list({ prefixes: [{ ipv4Prefix: "9.234.96.192/28" }] }));
+
+  it("marks a tokenless search as a guest", async () => {
+    const reply = await post(search, fromChatGpt);
+    assert.equal(reply.status, 200);
+    assert.deepEqual(reply.backend, [{ key: undefined, guest: "1" }]);
+  });
+
+  it("answers any other tool with the sign-in result ChatGPT needs", async () => {
+    for (const name of ["get_paper", "list_library"]) {
+      const reply = await post(call(name), fromChatGpt);
+      assert.equal(reply.status, 200);
+      assert.deepEqual(reply.backend, []);
+      const { id, result } = JSON.parse(reply.body);
+      assert.equal(id, 7);
+      assert.equal(result.isError, true);
+      const [challenge] = result._meta["mcp/www_authenticate"];
+      assert.match(challenge, /^Bearer resource_metadata=".+", error=".+"/);
+      assert.match(challenge, /error_description="/);
+    }
+  });
+
+  it("tells ChatGPT, and nobody else, which tools need sign-in", async () => {
+    const tools = async (headers: Record<string, string>) => {
+      const request = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+      const { body } = await post(request, headers);
+      return JSON.parse(body).result.tools as Array<{
+        name: string;
+        _meta?: { securitySchemes?: Array<{ type: string }> };
+      }>;
+    };
+    const open = (await tools({ "User-Agent": "openai-mcp/1.0.0" }))
+      .filter((t) => {
+        const types = (t._meta?.securitySchemes ?? []).map((s) => s.type);
+        assert.ok(types.includes("oauth2"), t.name);
+        return types.includes("noauth");
+      })
+      .map((t) => t.name);
+    assert.deepEqual(open, ["search_papers"]);
+    for (const tool of await tools(fromClaude)) {
+      assert.equal(tool._meta?.securitySchemes, undefined);
+    }
+  });
+
+  it("does not trust the User-Agent for guest access", async () => {
+    const reply = await post(search, {
+      "x-real-ip": "203.0.113.9",
+      "User-Agent": "openai-mcp/1.0.0",
+    });
+    assert.deepEqual(reply.backend, [{ key: undefined, guest: undefined }]);
+  });
+
+  it("states a plan limit to ChatGPT without offering an upgrade", async () => {
+    const signedIn = { Authorization: "Bearer sf_own" };
+    const offer = /pricing|upgrade|trial|\$|\bPro\b/i;
+    const walls = [
+      {
+        status: 429,
+        body: {
+          code: "quota_exceeded",
+          scope: "account",
+          detail:
+            "Free plan limit reached: 500 calls a month, calls made during a trial included. Pro allows 10,000 calls a month for $6 a month: upgrade at https://www.scholarfeed.org/pricing.",
+          limit: 500,
+          resets: "2027-02-01",
+          upgrade_url: "https://www.scholarfeed.org/pricing",
+        },
+        says: /limit of its current plan \(500\).*2027-02-01/,
+      },
+      {
+        status: 403,
+        body: {
+          error: "pro_required",
+          message: "Gap analysis is a Pro feature.",
+          upgrade_url: "https://www.scholarfeed.org/pricing",
+        },
+        says: /not part of this account's current plan/,
+      },
+    ];
+    try {
+      for (const { says, ...wall } of walls) {
+        refusal = wall;
+        const chatGpt = await post(search, { ...fromChatGpt, ...signedIn });
+        assert.match(chatGpt.body, says);
+        assert.doesNotMatch(chatGpt.body, offer);
+        const claude = await post(search, { ...fromClaude, ...signedIn });
+        assert.match(claude.body, /pricing/);
+      }
+    } finally {
+      refusal = null;
+    }
+  });
+
+  it("keeps the last good address list when a refresh fails", async () => {
+    await list({}, 503);
+    await list({ prefixes: [] });
+    await list({ prefixes: [{ ipv4Prefix: "nonsense" }] });
+    assert.equal(guestTool(undefined, CHATGPT_IP, search), "search_papers");
   });
 });
