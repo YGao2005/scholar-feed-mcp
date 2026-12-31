@@ -14,7 +14,7 @@
 
 Research paper search with ranking and citation tracking, for LLM engineering and academic research, without leaving Claude Code, Cursor, or any MCP client.
 
-Most paper tools hand back a flat list. Scholar Feed ranks it: sort by relevance, by proven citation count, or by rising impact, then trace any paper's citation lineage forward and backward across 11M+ edges. 600k+ CS/AI/ML papers, updated daily, each with an LLM-generated summary and novelty score.
+Most paper tools hand back a flat list. Scholar Feed ranks it: sort by relevance, by proven citation count, or by rising impact, then trace any paper's citation lineage forward and backward across 11M+ edges. 600k+ CS/AI/ML papers, updated daily, each with an LLM-generated summary.
 
 [Scholar Feed](https://www.scholarfeed.org) indexes arXiv papers daily and ranks them on recency, citation velocity, institutional reputation, and code availability.
 
@@ -247,18 +247,9 @@ Clients that show MCP prompts (Claude's connector menu, `/` commands in Claude C
 | `literature_review` | The foundations, the newest work and the open questions behind a research question |
 | `explain_paper` | What a paper shows, what it builds on, and the newer papers that cite it |
 
-## Novelty Score
+## Novelty Filter
 
-Every paper has an `llm_novelty_score` from 0.0 to 1.0:
-
-| Range | Meaning | Example |
-|-------|---------|---------|
-| 0.7+ | Paradigm shift or broad SOTA | New architecture that changes the field |
-| 0.5-0.7 | Novel method with strong results | New training technique with clear gains |
-| 0.3-0.5 | Incremental improvement | Applying known method to new domain |
-| <0.3 | Survey, dataset, or minor extension | Literature review, benchmark release |
-
-Use `novelty_min: 0.5` in `search_papers` to filter for genuinely novel work.
+`novelty_min` (0.0 to 1.0) in `search_papers` and watches keeps papers at or above an AI novelty rating, a model's guess from the abstract. The rating itself is not returned.
 
 ## Rate Limits
 
@@ -302,8 +293,7 @@ The AI synthesis tools have their own limits: `ask_library` is **20/month free, 
       "github_url": "https://github.com/example/repo",
       "citation_count": 42,
       "rank_score": 0.73,
-      "llm_summary": "Proposes a sparse attention variant that reduces compute by 60% while matching dense attention accuracy on 5 benchmarks.",
-      "llm_novelty_score": 0.55
+      "llm_summary": "Proposes a sparse attention variant that reduces compute by 60% while matching dense attention accuracy on 5 benchmarks."
     }
   ],
   "total": 1847,
@@ -363,7 +353,7 @@ Use `"command": "cmd"` with `"args": ["/c", "npx", "-y", "scholar-feed-mcp@lates
 
 ## About Scholar Feed
 
-[Scholar Feed](https://www.scholarfeed.org) is a research-discovery engine for computer science and AI/ML papers, founded in 2025. It indexes 600,000+ papers from arXiv — ranked by novelty, citation velocity, and relevance — with LLM-generated summaries, a citation graph, author profiles, and full-text extraction. It is available as a website, a public REST API, and a Model Context Protocol (MCP) server that AI agents can call directly. This package (`scholar-feed-mcp`) is the open-source MCP server.
+[Scholar Feed](https://www.scholarfeed.org) is a research-discovery engine for computer science and AI/ML papers, founded in 2025. It indexes 600,000+ papers from arXiv — ranked by relevance, citations and forecast impact — with LLM-generated summaries, a citation graph, author profiles, and full-text extraction. It is available as a website, a public REST API, and a Model Context Protocol (MCP) server that AI agents can call directly. This package (`scholar-feed-mcp`) is the open-source MCP server.
 
 - Website: <https://www.scholarfeed.org>
 - npm: <https://www.npmjs.com/package/scholar-feed-mcp>
