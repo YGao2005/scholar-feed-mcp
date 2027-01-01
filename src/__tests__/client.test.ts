@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { client } from "../client.js";
+import { client, signInGuidance } from "../client.js";
 import { runWithCreds } from "../http/credentials.js";
 import { stubFetch, headerOf, type CapturedRequest } from "./helpers.js";
 
@@ -63,6 +63,28 @@ describe("client auth headers", () => {
     await withStub({}, {}, async (calls) => {
       await client.get("/public/health");
       assert.strictEqual(headerOf(calls[0], "Authorization"), undefined);
+    });
+  });
+
+  it("treats an empty or whitespace-only SF_API_KEY as no key at all", async () => {
+    // MCP configs commonly expand an unset variable to "" — that must behave
+    // exactly like an absent key (anonymous), not like a present-but-bad one.
+    for (const blank of ["", "   "]) {
+      await withStub({}, { SF_API_KEY: blank }, async (calls) => {
+        await client.get("/public/health");
+        assert.strictEqual(headerOf(calls[0], "Authorization"), undefined);
+        assert.match(signInGuidance() ?? "", /needs a Scholar Feed account/);
+      });
+    }
+  });
+
+  it("trims surrounding whitespace from a copy-pasted SF_API_KEY", async () => {
+    await withStub({}, { SF_API_KEY: "  sf_test_key  " }, async (calls) => {
+      await client.get("/public/health");
+      assert.strictEqual(
+        headerOf(calls[0], "Authorization"),
+        "Bearer sf_test_key",
+      );
     });
   });
 });
@@ -187,6 +209,24 @@ describe("client error mapping", () => {
         return true;
       });
     });
+  });
+
+  it("does not call an empty SF_API_KEY invalid when none was sent", async () => {
+    // Regression: SF_API_KEY="" sent no Authorization header (authHeaders
+    // treats "" as falsy) yet a 401 was reported as "invalid or has been
+    // revoked", because isMissingCredentials() only recognised null.
+    await withStub(
+      { status: 401, body: "unauthorized" },
+      { SF_API_KEY: "" },
+      async () => {
+        await assert.rejects(client.get("/x"), (err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          assert.match(msg, /needs a Scholar Feed account/);
+          assert.doesNotMatch(msg, /invalid|revoked/);
+          return true;
+        });
+      },
+    );
   });
 
   it("maps 429 to a rate-limit message", async () => {
